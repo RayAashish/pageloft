@@ -1,0 +1,67 @@
+# ==============================================================================
+# PageLoft — Security & Build Exclusion Rules
+# ==============================================================================
+*.env*
+!.env.example
+*.local
+local.properties
+**/local.properties
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+id_rsa
+id_rsa.pub
+credentials.json
+**/credentials.json
+google-services.json
+**/google-services.json
+
+# Dependencies & Package Managers
+node_modules/
+**/node_modules/
+.pnp
+.pnp.js
+
+# Build Outputs & Compilation Caches
+dist/
+dist-ssr/
+build/
+**/build/
+**/app/build/
+**/build */
+.gradle/
+**/.gradle/
+.kotlin/
+**/.kotlin/
+.cxx/
+**/.cxx/
+out/
+bin/
+gen/
+*.apk
+**/*.apk
+*.aab
+**/*.aab
+*.dex
+*.class
+
+# Logs & Dumps
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.hprof
+
+# IDE & OS Metadata
+.vscode/*
+!.vscode/extensions.json
+.idea/
+**/*.iml
+.DS_Store
+**/.DS_Store
+Thumbs.db
+.vercel/

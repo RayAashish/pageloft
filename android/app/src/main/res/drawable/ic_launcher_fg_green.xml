@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- PageLoft Emblem (Forest Emerald Variant #176338 + Warm Gold #FCE68B bars) -->
+    <path
+        android:fillColor="#176338"
+        android:pathData="M54,39.2 C44.5,33.5 34.5,33.5 24.5,36.2 L24.5,68.8 C34.5,65.8 44.5,66.6 54,73.2 C63.5,66.6 73.5,65.8 83.5,68.8 L83.5,36.2 C73.5,33.5 63.5,33.5 54,39.2 Z" />
+
+    <path
+        android:pathData="M54,39.0 L54,70.8"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round" />
+
+    <path
+        android:pathData="M61,49.5 L75.5,49.5"
+        android:strokeColor="#FCE68B"
+        android:strokeWidth="4.8"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M61,57.5 L70.8,57.5"
+        android:strokeColor="#FCE68B"
+        android:strokeWidth="4.8"
+        android:strokeLineCap="round" />
+</vector>
