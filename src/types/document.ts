@@ -1,5 +1,16 @@
 export type DocumentType = 'pdf' | 'md';
-export type DocumentSourceType = 'local' | 'github';
+export type DocumentSourceType = 'local' | 'github' | 'drive';
+
+export interface FolderRecord {
+  id: string;
+  name: string;
+  iconKey: string;
+  colorHex: string;
+  parentFolderId?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt?: string | null;
+}
 
 export interface PdfPosition {
   type: 'pdf';
@@ -33,6 +44,9 @@ export interface DocumentMetadata {
   totalPages?: number;
   author?: string;
   keywords?: string[];
+  sourceFormat?: string; // PDF, DOCX, DOC, RTF, EPUB, IBOOKS, MD, HTML, TXT, IMAGE
+  drivePdfRemoteName?: string;
+  driveDownloaded?: boolean;
   github?: GitHubMetadata;
   [key: string]: unknown;
 }
@@ -46,6 +60,8 @@ export interface DocumentRecord {
   fileName: string;
   fileSize: number;
   mimeType: string;
+  folderId?: string | null;
+  lastReadTime?: number; // epoch ms for Recent books ordering & Drive sync
   lastPosition?: DocumentPosition;
   metadata?: DocumentMetadata;
   createdAt: string; // ISO 8601

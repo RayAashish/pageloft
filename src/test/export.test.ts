@@ -94,14 +94,14 @@ describe('Export Service (Markdown, Anki CSV, JSON)', () => {
     expect(csv).toContain('concurrency');
     expect(csv).toContain('समवर्तिता');
     expect(csv).toContain('समकालीनता');
-    expect(csv).toContain('readmaster technical-english');
+    expect(csv).toContain('pageloft technical-english');
   });
 
   it('generates complete portable JSON backup', () => {
     const jsonStr = exportService.generateJsonExport(mockDoc, mockAnnotations, mockVocab);
     const parsed = JSON.parse(jsonStr);
 
-    expect(parsed.app).toBe('ReadMaster');
+    expect(parsed.app).toBe('PageLoft');
     expect(parsed.document.title).toBe(mockDoc.title);
     expect(parsed.annotations.length).toBe(2);
     expect(parsed.vocabulary.length).toBe(1);

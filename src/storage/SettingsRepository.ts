@@ -11,7 +11,13 @@ export class DexieSettingsRepository implements ISettingsRepository {
 
   async getSettings(): Promise<ReaderSettingsRecord> {
     const found = await this.database.settings.get('current_settings');
-    if (found) return found;
+    if (found) {
+      return {
+        ...DEFAULT_SETTINGS,
+        ...found,
+        recentBooksLimit: Math.min(50, Math.max(1, found.recentBooksLimit ?? DEFAULT_SETTINGS.recentBooksLimit)),
+      };
+    }
 
     // Seed default settings
     await this.database.settings.put(DEFAULT_SETTINGS);
@@ -23,6 +29,10 @@ export class DexieSettingsRepository implements ISettingsRepository {
     const updated: ReaderSettingsRecord = {
       ...current,
       ...settings,
+      recentBooksLimit: Math.min(
+        50,
+        Math.max(1, settings.recentBooksLimit ?? current.recentBooksLimit ?? 7)
+      ),
       updatedAt: new Date().toISOString(),
     };
     await this.database.settings.put(updated);

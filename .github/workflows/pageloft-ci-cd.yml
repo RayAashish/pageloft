@@ -1,4 +1,4 @@
-name: PageLoft Android CI/CD
+name: PageLoft Multi-Platform CI/CD
 
 on:
   push:
@@ -16,8 +16,31 @@ permissions:
   contents: write
 
 jobs:
+  web-tests-and-build:
+    name: Web & Tauri-Ready Tests + Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout PageLoft Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Run Web Unit Tests (Vitest)
+        run: npm test
+
+      - name: Build TypeScript + Vite + Vercel Serverless API
+        run: npm run build
+
   unit-tests:
-    name: Run JVM Unit Tests & Lint
+    name: Run Android JVM Unit Tests
     runs-on: ubuntu-latest
     defaults:
       run:

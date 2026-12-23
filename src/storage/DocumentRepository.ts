@@ -8,6 +8,7 @@ export interface IDocumentRepository {
   listDocuments(includeDeleted?: boolean): Promise<DocumentRecord[]>;
   updatePosition(id: string, position: DocumentPosition): Promise<void>;
   updateMetadata(id: string, metadata: Partial<DocumentMetadata>): Promise<void>;
+  assignFolder(id: string, folderId: string | null): Promise<void>;
   findByHash(hash: string): Promise<DocumentRecord | undefined>;
   deleteDocument(id: string, hard?: boolean): Promise<void>;
 }
@@ -17,8 +18,10 @@ export class DexieDocumentRepository implements IDocumentRepository {
 
   async saveDocument(doc: DocumentRecord, blob: ArrayBuffer | string): Promise<DocumentRecord> {
     const now = new Date().toISOString();
+    const nowMs = Date.now();
     const documentToSave: DocumentRecord = {
       ...doc,
+      lastReadTime: doc.lastReadTime ?? nowMs,
       updatedAt: now,
       createdAt: doc.createdAt || now,
       deletedAt: doc.deletedAt ?? null,
@@ -47,15 +50,20 @@ export class DexieDocumentRepository implements IDocumentRepository {
   }
 
   async listDocuments(includeDeleted = false): Promise<DocumentRecord[]> {
-    const all = await this.database.documents.orderBy('updatedAt').reverse().toArray();
-    if (includeDeleted) return all;
-    return all.filter((doc) => !doc.deletedAt);
+    const all = await this.database.documents.toArray();
+    const filtered = includeDeleted ? all : all.filter((doc) => !doc.deletedAt);
+    return filtered.sort((a, b) => {
+      const timeA = a.lastReadTime ?? new Date(a.updatedAt).getTime();
+      const timeB = b.lastReadTime ?? new Date(b.updatedAt).getTime();
+      return timeB - timeA;
+    });
   }
 
   async updatePosition(id: string, position: DocumentPosition): Promise<void> {
     const now = new Date().toISOString();
     await this.database.documents.update(id, {
       lastPosition: position,
+      lastReadTime: Date.now(),
       updatedAt: now,
     });
   }
@@ -66,6 +74,14 @@ export class DexieDocumentRepository implements IDocumentRepository {
     const now = new Date().toISOString();
     await this.database.documents.update(id, {
       metadata: { ...(doc.metadata || {}), ...metadata },
+      updatedAt: now,
+    });
+  }
+
+  async assignFolder(id: string, folderId: string | null): Promise<void> {
+    const now = new Date().toISOString();
+    await this.database.documents.update(id, {
+      folderId,
       updatedAt: now,
     });
   }

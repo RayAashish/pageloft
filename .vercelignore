@@ -1,0 +1,14 @@
+# Exclude Android native project, desktop template, caches & artifacts from Vercel web bundle
+android/
+desktop/
+sample-docs/
+node_modules/
+dist/
+.git/
+.gradle/
+.vercel/
+*.apk
+*.aab
+*.log
+*.hprof
+.DS_Store

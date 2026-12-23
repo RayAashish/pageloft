@@ -1,19 +1,22 @@
-# PageLoft — Universal Bilingual PDF Reader, File Converter & Active Stylus Engine
+# PageLoft — Cross-Platform PDF Reader, Universal File Converter & Stylus Engine
 
 <p align="center">
-  <em>Universal PDF, Document, Markdown & Apple Books Reader with Sub-2ms Active Stylus Inking, Annotated PDF Export & Share, Google Drive Multi-Device Sync, Daily Dynamic Logos, Light/Dark/Eye-Care Themes, and Bilingual EN → HI/NE Lookup across all Android devices (5.0" to 14.6").</em>
+  <em>Universal PDF, Document, Markdown & Apple Books Reader with Web PWA + Tauri-Ready Desktop Architecture, Sub-2ms Active Stylus Inking, Annotated PDF Export & Share, Google Drive Multi-Device Sync, Daily Dynamic Logos, Light/Dark/Eye-Care Themes, and Bilingual EN → HI/NE Lookup.</em>
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Version-v4.0.0-emerald?style=for-the-badge" alt="Version" />
-  <img src="https://img.shields.io/badge/Platform-Android%2013%2B%20(API%2033%E2%80%9336)-6366F1?style=for-the-badge&logo=android&logoColor=white" alt="Platform" />
-  <img src="https://img.shields.io/badge/Kotlin-2.0-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin" />
-  <img src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose" />
-  <img src="https://img.shields.io/badge/AndroidX%20Ink-Active%20Stylus-00C853?style=for-the-badge" alt="AndroidX Ink" />
+  <img src="https://img.shields.io/badge/Web-React%20%2B%20Vite%20%2B%20Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white" alt="Web Vercel" />
+  <img src="https://img.shields.io/badge/Desktop-Tauri%202.0%20Ready-FFC131?style=for-the-badge&logo=tauri&logoColor=black" alt="Tauri Ready" />
+  <img src="https://img.shields.io/badge/Android-Kotlin%20%2B%20Compose-7F52FF?style=for-the-badge&logo=android&logoColor=white" alt="Android" />
   <img src="https://img.shields.io/badge/License-MIT-amber?style=for-the-badge" alt="License" />
 </p>
 
 <p align="center">
+  <a href="https://pageloft-bay.vercel.app">
+    <img src="https://img.shields.io/badge/Launch-Web%20App%20(Vercel)-0070F3?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Launch Web App" />
+  </a>
+  &nbsp;&nbsp;
   <a href="https://github.com/RayAashish/pageloft/releases/download/pageloft-v4.0/PageLoft.apk">
     <img src="https://img.shields.io/badge/Download-PageLoft.apk%20(v4.0.0)-25D366?style=for-the-badge&logo=android&logoColor=white" alt="Download PageLoft.apk" />
   </a>
@@ -27,31 +30,30 @@
 
 ## Overview
 
-**PageLoft** is a standalone offline-first reading and stylus annotation platform engineered with **Jetpack Compose**, **AndroidX Ink**, **Room SQLite (`MIGRATION_3_4`)**, **Google Credential Manager + Drive AppData Sync**, **ML Kit Text Recognition**, and **Android Text-to-Speech**.
+**PageLoft** is a multi-platform, offline-first study reader engineered with a shared **React + TypeScript + IndexedDB (Dexie)** frontend (hosted live on **Vercel**, packaged cleanly for **Tauri Desktop** via `src/services/platform-bridge.ts`, and paired with a native **Android Kotlin + Jetpack Compose + AndroidX Ink** app).
 
-It adapts smoothly from compact 5" smartphones up to 14.6" ultra tablets, keeping the native PDF reading/inking pipeline unified by converting imported `.docx`, `.doc`, `.rtf`, `.md`, `.epub`, `.ibooks` (DRM-free), `.html`, source/text files, and images directly into local paginated PDFs.
+It seamlessly adapts from **5" phones up to 14.6" ultra tablets & desktop monitors**, unifying every imported `.pdf`, `.docx`, `.doc`, `.rtf`, `.md`, `.epub`, DRM-free Apple Books (`.ibooks`), `.html`, source file, and image into an ink-ready, searchable PDF reading environment synced optionally via **Google Drive `appDataFolder`**.
 
 ---
 
-## Key Features (v4.0.0)
+## Key Features (v4.0.0 — Web + Tauri-Ready + Android)
 
-* **Optional Google OAuth & Google Drive Sync (`GoogleAuthManager.kt`, `DriveSyncEngine.kt`):**
-  * Choose **Local-Only Mode** (no login, 100% offline) OR **Sign in with Google** (`CredentialManager` + `AuthorizationClient`) to sync folders, reading progress (`lastPage` & timestamps), SM-2 vocabulary flashcards, `.ink` vector notes, deletion tombstones, and PDF binaries across devices inside isolated Google Drive `appDataFolder` storage.
-  * Existing local books and notes automatically merge into Google Drive on first login; toggle auto-download vs. tap-to-download for Wi-Fi bandwidth control.
-* **Universal File-to-PDF Engine (`DocumentConverterEngine.kt`):**
-  * Imports `.pdf` directly or converts `.md`, `.docx`, `.doc`, `.rtf`, DRM-free Apple Books (`.ibooks`/`.epub`), `.html`, `.txt`/source code, and images into paginated A4 PDFs stored in `filesDir/pdfs/`.
-* **Download & Share Annotated PDFs (`PdfExportEngine.kt`, `ExportPdfDialog.kt`):**
-  * Bake your pen strokes and `MULTIPLY` highlights into downloadable PDFs saved to `Downloads/PageLoft/` (via `MediaStore`) or share directly through Android's Share Sheet (`FileProvider`), choosing **Current Page**, **Annotated Pages Only**, or **Entire Book**.
-* **Light, Dark & Eye-Care Reading Themes (`Theme.kt`, `DryInkCanvasView.kt`, `PdfPageEngine.kt`):**
-  * **Light:** Crisp daylight paper and UI.
-  * **Dark:** Deep slate UI + smart PDF luminance inversion, Screen-blended highlights, and automatic off-white display mapping for black pen strokes.
-  * **Eye-Care Reading:** Warm parchment UI + reduced-blue-light sepia tint across rendered PDF pages.
-* **4 Daily Dynamic Logos (`DailyLogoManager.kt`, `DailyLogoWorker.kt`):**
-  * Rotates automatically every calendar day across four PageLoft book emblem variants (**Terracotta Coral**, **Forest Emerald**, **Ocean Sapphire**, **Berry Magenta**) via `<activity-alias>` launcher entries and `WorkManager`, plus instant manual preview/locking.
-* **Customizable `Recent (1–50)` Library View (`LibraryScreen.kt`):**
-  * Displays your last **7** recently read documents by default, customizable anywhere from **1 to 50** via slider and quick presets, with a one-tap **All** toggle and hierarchical Study Folders.
-* **Precision Stylus, Book Curl, PDF Links & Liquid-Glass Lookup:**
-  * Sub-2ms `StockBrushes.marker()` strokes, `MULTIPLY` highlighter, simultaneous **Book + Highlight** mode, realistic 3D page-curl swipes, dual `/Annots` + Android 15 PDFium hyperlink navigation, anchored text selection action bar, and squarish ~11% liquid-glass EN → Hindi/Nepali dictionary dialog.
+* **Web App + Tauri-Ready Shared Core (`vite.config.ts`, `src/services/platform-bridge.ts`, `desktop/tauri.conf.example.json`):**
+  * Zero hard Node/Vercel runtime coupling in `src/`: client-side translation proxy cleanly falls back to direct client neural translation (`translate.googleapis.com`) when running offline or inside a Tauri desktop shell.
+  * Clean `platform-bridge.ts` runtime detection (`detectRuntimePlatform()`) and optional `registerTauriHostAdapter` hooks for native desktop save dialogs, external URL openers, and window titles.
+* **Optional Google OAuth & Google Drive Multi-Device Sync (`google-drive-sync.ts`, `DriveSyncEngine.kt`):**
+  * **Guest / Local-Only Mode** active by default with zero sign-in required.
+  * **Google Drive `appDataFolder` Sync** uses shared `pageloft_manifest_v1.json` across Web, Desktop, and Android to merge folders, `lastPage` / `lastReadTime` progress, SM-2 vocabulary cards, deletion tombstones, and PDF binaries (auto-download or on-demand tap-to-download).
+* **Universal Client-Side File-to-PDF Engine (`document-converter.ts`, `DocumentConverterEngine.kt`):**
+  * Imports `.pdf` directly or converts `.md`, `.docx`, `.doc`, `.rtf`, DRM-free Apple Books (`.ibooks` / `.epub`), `.html`, `.txt` / code files, and images (`.png`, `.jpg`, `.webp`) into paginated A4 PDFs client-side via `pdf-lib` + `jszip`.
+* **Annotated PDF Download & Share (`pdf-export-service.ts`, `ExportModal.tsx`):**
+  * Bakes highlights, underlines, strikethroughs, notes, and vector ink strokes directly into portable PDFs (**Current Page**, **Annotated Pages Only**, or **Entire Book**) with Web Share API & native download support, plus Markdown (Obsidian/Notion), Anki CSV, and JSON backups.
+* **Tri-Mode Appearance (`Light`, `Dark`, `Eye-Care Reading`):**
+  * Smart PDF canvas luminance inversion + high-contrast ink adaptation in Dark mode, and warm low-blue sepia tinting in Eye-Care Reading mode.
+* **4 Daily Dynamic Logos (`daily-logo-service.ts`, `DailyLogoManager.kt`):**
+  * Rotates Navbar emblem, Android launcher icon, and dynamic SVG browser `<link rel="icon">` favicon daily across **Terracotta Coral**, **Forest Emerald**, **Ocean Sapphire**, and **Berry Magenta**, with manual preview/locking.
+* **Study Folders, Customizable `Recent (1–50)` & `Resume` Toggle:**
+  * Nested hierarchical folders with custom emojis & accent colors, customizable Recent books count (`1–50`, default `7`) + `All` toggle, and one-tap **Resume: ON / Start: Page 1** control.
 
 ---
 
@@ -59,33 +61,30 @@ It adapts smoothly from compact 5" smartphones up to 14.6" ultra tablets, keepin
 
 ```mermaid
 graph TD
-    subgraph UI["Presentation Layer (Jetpack Compose)"]
-        Lib["LibraryScreen\n• Recent (1-50) + Folders\n• Sync & Theme Switchers"]
-        Reader["ReaderScreen\n• Zen Mode + Tool Dock\n• Anchored Text Action Bar"]
-        Lookup["WordLookupDialog\n• 11% Liquid Glass Window"]
-        Dialogs["ExportPdfDialog · AccountSyncDialog\nAppearanceAndLogoDialog · RecentLimitDialog"]
+    subgraph Platforms["Target Runtimes"]
+        Web["Vercel Web PWA\nhttps://pageloft-bay.vercel.app"]
+        Tauri["Tauri 2.0 Desktop\n(Same React/TS dist/)"]
+        Android["Native Android App\n(Jetpack Compose + AndroidX Ink)"]
     end
 
-    subgraph Engines["Core Document, Ink & Conversion Engines"]
-        Conv["DocumentConverterEngine\n• DOCX/DOC/RTF/MD/EPUB/HTML/IMG → PDF"]
-        PdfEng["PdfPageEngine & PdfLinkExtractor\n• PdfRenderer + ML Kit OCR + Links"]
-        Canvas["InkCanvasView & DryInkCanvasView\n• AndroidX Ink + 3D Book Curl + Themes"]
-        Export["PdfExportEngine\n• Bakes Strokes into PDF (MediaStore + FileProvider)"]
+    subgraph SharedWeb["Shared React + TypeScript Frontend (src/)"]
+        Bridge["platform-bridge.ts\n• Save / Web Share / Window Title\n• Tauri Host Adapter Hook"]
+        Conv["document-converter.ts\n• pdf-lib + jszip Universal PDF Engine"]
+        PdfExport["pdf-export-service.ts\n• Bake Ink + Highlights into PDF"]
+        DriveWeb["google-drive-sync.ts\n• GIS OAuth2 + pageloft_manifest_v1.json"]
+        Store["Dexie IndexedDB v2 + Zustand\n• Folders · Docs · Ink · SRS Vocab"]
     end
 
-    subgraph Data["Persistence, Auth & Cloud Sync"]
-        Room["ReadMasterDatabase (Room v4)\n• Folders · Documents · Vocabulary"]
-        InkStore["StrokeStorage (INK1)\n• Atomic Per-Page Binary Strokes"]
-        DriveSync["GoogleAuthManager & DriveSyncEngine\n• CredentialManager + AuthorizationClient\n• Drive appDataFolder JSON + Binaries"]
+    subgraph Serverless["Optional Vercel /api Serverless"]
+        Api["/api/translate & /api/explain\n(With client-side fallback for Tauri)"]
     end
 
-    Lib --> Conv --> PdfEng
-    Lib --> DriveSync --> Room
-    DriveSync --> InkStore
-    Reader --> Canvas --> PdfEng
-    Canvas --> InkStore
-    Reader --> Export
-    Reader --> Lookup
+    Web --> Bridge --> Store
+    Tauri --> Bridge
+    Conv --> Store
+    PdfExport --> Bridge
+    DriveWeb <-->|"Drive appDataFolder"| Android
+    SharedWeb --> Api
 ```
 
 ---
@@ -94,67 +93,68 @@ graph TD
 
 ```text
 pageloft/
-├── .github/workflows/pageloft-ci-cd.yml   # Automated unit tests, release APK & GitHub Release workflow
-├── CHANGELOG.md                           # Ongoing release history
-├── README.md                              # Repository architecture & setup guide
-├── LICENSE                                # MIT License
-└── android/
-    ├── gradle/libs.versions.toml          # Compose, Ink, Room, CredentialManager, WorkManager
-    ├── settings.gradle.kts                # rootProject.name = "PageLoft"
-    └── app/src/
-        ├── main/
-        │   ├── AndroidManifest.xml        # 4 <activity-alias> daily launcher icons + FileProvider
-        │   ├── java/com/readmaster/app/
-        │   │   ├── MainActivity.kt        # Session restore, theme/logo state, Google Drive sync host
-        │   │   ├── data/
-        │   │   │   ├── converter/DocumentConverterEngine.kt
-        │   │   │   ├── db/{ReadMasterDatabase.kt, Daos.kt}
-        │   │   │   ├── dictionary/BilingualDictionary.kt
-        │   │   │   ├── model/{Entities.kt, FolderIcons.kt}
-        │   │   │   ├── storage/{StrokeStorage.kt, PdfExportEngine.kt}
-        │   │   │   ├── sync/{GoogleAuthManager.kt, GoogleDriveRestClient.kt, DriveSyncEngine.kt}
-        │   │   │   └── translation/TranslationService.kt
-        │   │   ├── engine/                # canvas, eraser, lasso, palm, pdf
-        │   │   ├── speech/TtsManager.kt
-        │   │   └── ui/
-        │   │       ├── theme/{Theme.kt, DailyLogoManager.kt}
-        │   │       ├── library/LibraryScreen.kt
-        │   │       ├── reader/ReaderScreen.kt
-        │   │       └── dialogs/           # ExportPdf, AccountSync, Appearance, RecentLimit, WordLookup...
-        │   └── res/                       # Adaptive launcher foregrounds/backgrounds, FileProvider paths
-        └── test/java/com/readmaster/app/  # JVM unit tests (Converter, Sync, DailyLogo, Links, Geometry, Translation)
+├── .github/workflows/pageloft-ci-cd.yml   # Web Vitest/Vite build + Android JVM tests & Release CI/CD
+├── vercel.json / .vercelignore            # Vercel Web + /api serverless config (excludes native android/)
+├── vite.config.ts                         # Tauri + Vercel compatible Vite & Vitest config
+├── desktop/tauri.conf.example.json        # Ready-to-use Tauri 2.0 desktop wrapper config
+├── server/ & api/                         # Express/Vercel serverless translation & AI explanation API
+├── src/                                   # Cross-platform React + TypeScript application
+│   ├── reader-core/
+│   │   ├── converter/document-converter.ts # Client-side MD/DOCX/DOC/RTF/EPUB/iBooks/HTML/IMG -> PDF
+│   │   ├── export/{export-service.ts, pdf-export-service.ts} # Annotated PDF, MD, Anki CSV, JSON export
+│   │   ├── ink/                           # perfect-freehand strokes, lasso & dark-mode ink contrast
+│   │   └── pdf/ & markdown/               # pdfjs-dist renderer, search, outline, GFM markdown
+│   ├── services/
+│   │   ├── platform-bridge.ts             # Web vs Tauri vs Capacitor abstraction
+│   │   ├── google-drive-sync.ts           # Google Drive appDataFolder sync + manifest LWW merge
+│   │   ├── daily-logo-service.ts          # 4 daily-rotating SVGs + dynamic favicon switcher
+│   │   └── library-service.ts             # Unified folder + converted PDF import service
+│   ├── storage/                           # Dexie IndexedDB v2 schema (folders, docs, ink, vocab, settings)
+│   └── ui/                                # Responsive Phone-to-Ultra-Tablet & Desktop React views
+└── android/                               # Standalone Kotlin + Jetpack Compose + AndroidX Ink app
 ```
 
 ---
 
-## Building & Running Locally
+## Getting Started (Web, Tauri Desktop & Android)
 
-### Prerequisites
-* **Android Studio Ladybug** or newer
-* **JDK 21**
-* **Android SDK**: `compileSdk = 36`, `targetSdk = 36`, `minSdk = 33`
-
+### 1. Web App (Local Dev & Vercel Production)
 ```bash
 git clone https://github.com/RayAashish/pageloft.git
+cd pageloft
+npm install
+npm test
+npm run build
+npm run dev       # http://localhost:5180 (or `npm start` with Express API on :3050)
+```
+
+Live production deployment: **[https://pageloft-bay.vercel.app](https://pageloft-bay.vercel.app)**
+
+> **Google Drive Web OAuth Setup:** To enable Google Drive Sign-In on the live web domain, add `https://pageloft-bay.vercel.app` (and `http://localhost:5180` for local dev) under **Authorized JavaScript origins** for Web Client ID `505127151715-11nm0tmjltg23mqj87bpj9e3367mdmlv.apps.googleusercontent.com` in Google Cloud Console. Local Guest Mode works immediately without login.
+
+### 2. Packaging Desktop App with Tauri (macOS / Windows / Linux)
+The frontend in `src/` and build output in `dist/` are already Tauri 2.0 compatible (`vite.config.ts` uses `envPrefix: ['VITE_', 'TAURI_']`, `strictPort: true`, and `src/services/platform-bridge.ts` handles desktop WebView runtime + file save/external links):
+```bash
+npm install -D @tauri-apps/cli
+npx tauri init --app-name PageLoft --frontend-dist ../dist --dev-url http://localhost:5180
+# Optionally apply settings from desktop/tauri.conf.example.json
+npx tauri dev     # Live desktop window backed by Vite dev server
+npx tauri build   # Native .dmg / .msi / .AppImage installer
+```
+
+### 3. Android Native App (`android/`)
+```bash
 cd pageloft/android
-
-# Run all JVM unit tests
 ./gradlew testDebugUnitTest --console=plain
-
-# Build R8-minified Release APK
 ./gradlew assembleRelease --console=plain
-
-# Install on connected Android device
-adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
 ---
 
-## Security, Privacy & Upgrade Compatibility
-* **No Secrets Committed:** Only public OAuth Client IDs (`GOOGLE_WEB_CLIENT_ID` / `GOOGLE_ANDROID_CLIENT_ID`) are referenced in Gradle config; no OAuth Client Secrets, keystores, `.env.local`, or `local.properties` files are tracked in Git.
-* **Guest Mode Safe:** All features—reading, file conversion, inking, export/share, and offline lookup—work without signing in.
-* **Private Drive Scope:** When signed in, PageLoft uses `drive.appdata` (`spaces=appDataFolder`) so synced files remain isolated to PageLoft's private Drive container.
-* **Seamless Upgrade Path:** Package ID `com.readmaster.app`, Room database `readmaster_database` (`MIGRATION_3_4`), preferences, and `filesDir/strokes/*.ink` are preserved cleanly.
+## Security & Privacy
+* **No Secrets Committed:** Only public OAuth Client IDs are referenced; OAuth Client Secrets, keystores, `.env.local`, `.vercel/`, and `local.properties` are excluded via `.gitignore` and `.vercelignore`.
+* **Guest Mode First:** Reading, universal file conversion, ink annotations, PDF export/share, and offline vocabulary flashcards work locally with zero account required.
+* **Private Drive Scope:** When Google Sign-In is enabled, sync operates solely inside `spaces=appDataFolder`.
 
 ---
 

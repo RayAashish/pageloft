@@ -1,6 +1,6 @@
 export const SAMPLE_SYSTEM_DESIGN_MD = `# System Design: Distributed Cache & Virtual Memory
 
-Welcome to **ReadMaster**. This is a sample technical document designed to demonstrate offline reading, syntax highlighting, heading-based navigation, and font customization.
+Welcome to **PageLoft**. This is a sample technical document designed to demonstrate offline reading, syntax highlighting, heading-based navigation, and font customization.
 
 ## 1. Introduction to Virtual Memory
 

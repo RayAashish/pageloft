@@ -118,15 +118,24 @@ export const FloatingLookupPopover: React.FC = () => {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const safeLeft =
+    typeof window !== 'undefined'
+      ? Math.max(12, Math.min(coords.x, window.innerWidth - Math.min(384, window.innerWidth - 24) - 12))
+      : coords.x;
+  const safeTop =
+    typeof window !== 'undefined'
+      ? Math.max(16, Math.min(coords.y, window.innerHeight - 16))
+      : coords.y;
+
   return (
     <div
       ref={popoverRef}
       style={{
-        left: `${coords.x}px`,
-        top: `${coords.y}px`,
+        left: `${safeLeft}px`,
+        top: `${safeTop}px`,
         transform: coords.placement === 'above' ? 'translateY(-100%)' : 'none',
       }}
-      className="fixed z-50 w-80 sm:w-96 bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-2xl shadow-2xl p-4 animate-in fade-in zoom-in-95 duration-150 select-text"
+      className="fixed z-50 w-[min(24rem,calc(100vw-24px))] bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md border border-gray-200/90 dark:border-zinc-700/80 rounded-2xl shadow-2xl p-4 animate-in fade-in zoom-in-95 duration-150 select-text"
     >
       {/* Top Header */}
       <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-gray-100 dark:border-zinc-800">

@@ -7,7 +7,10 @@ import { extractMarkdownHeadings } from '../reader-core/markdown/markdown-parser
 import { PdfSearchEngine, SearchMatch } from '../reader-core/pdf/pdf-search';
 import { githubService } from '../services/github-service';
 import { libraryService } from '../services/library-service';
+import { downloadRemoteDocumentOnDemand } from '../services/google-drive-sync';
+import { setHostWindowTitle } from '../services/platform-bridge';
 import { useAnnotationStore } from './annotation-store';
+import { useSettingsStore } from './settings-store';
 
 export type SidebarTab = 'toc' | 'thumbnails' | 'search' | 'annotations';
 export type FitMode = 'custom' | 'fit-width' | 'fit-page';
@@ -26,7 +29,7 @@ interface ReaderState {
   // View settings
   zoomLevel: number;
   fitMode: FitMode;
-  isZenMode: boolean; // Fullscreen / Zen study mode for tablets & desktop
+  isZenMode: boolean;
 
   // Outline / TOC
   outline: OutlineItem[];
@@ -92,7 +95,14 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
   setZenMode: (isZenMode: boolean) => set({ isZenMode }),
 
   openDocument: async (id: string) => {
-    set({ isLoading: true, error: null, remoteWarning: null, searchResults: [], searchQuery: '', currentSearchIndex: -1 });
+    set({
+      isLoading: true,
+      error: null,
+      remoteWarning: null,
+      searchResults: [],
+      searchQuery: '',
+      currentSearchIndex: -1,
+    });
 
     try {
       const doc = await documentRepository.getDocument(id);
@@ -101,29 +111,52 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
       }
 
       const blobRecord = await documentRepository.getDocumentBlob(id);
-      if (!blobRecord) {
+      let contentData: ArrayBuffer | string | undefined = blobRecord?.data;
+
+      // On-demand Drive download if synced metadata exists without local PDF bytes yet
+      if (
+        doc.type === 'pdf' &&
+        (!(contentData instanceof ArrayBuffer) || contentData.byteLength === 0) &&
+        doc.metadata?.drivePdfRemoteName
+      ) {
+        contentData = await downloadRemoteDocumentOnDemand(
+          doc.id,
+          String(doc.metadata.drivePdfRemoteName)
+        );
+      }
+
+      if (contentData === undefined || (contentData instanceof ArrayBuffer && contentData.byteLength === 0)) {
         throw new Error('Document content could not be loaded.');
       }
 
-      const initialPage = doc.type === 'pdf' && doc.lastPosition?.type === 'pdf' ? doc.lastPosition.page : 1;
+      const resumeEnabled = useSettingsStore.getState().settings.resumeReadingPosition;
+      const initialPage =
+        resumeEnabled && doc.type === 'pdf' && doc.lastPosition?.type === 'pdf'
+          ? doc.lastPosition.page
+          : 1;
 
       if (doc.type === 'pdf') {
-        const loaded = await loadPdfDocument(blobRecord.data as ArrayBuffer);
+        const loaded = await loadPdfDocument(contentData as ArrayBuffer);
         const searchEngine = new PdfSearchEngine(loaded.pdfDoc);
+        const targetPage = Math.min(Math.max(1, initialPage), loaded.totalPages);
 
         set({
           activeDocument: doc,
-          documentContent: blobRecord.data,
+          documentContent: contentData,
           pdfDocProxy: loaded.pdfDoc,
           totalPages: loaded.totalPages,
-          currentPage: Math.min(Math.max(1, initialPage), loaded.totalPages),
+          currentPage: targetPage,
           outline: loaded.outline,
           searchEngine,
           isLoading: false,
         });
+
+        await documentRepository.updatePosition(doc.id, { type: 'pdf', page: targetPage });
       } else {
-        // Markdown
-        const textContent = typeof blobRecord.data === 'string' ? blobRecord.data : new TextDecoder().decode(blobRecord.data as ArrayBuffer);
+        const textContent =
+          typeof contentData === 'string'
+            ? contentData
+            : new TextDecoder().decode(contentData as ArrayBuffer);
         const outline = extractMarkdownHeadings(textContent);
 
         set({
@@ -137,7 +170,6 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
           isLoading: false,
         });
 
-        // Check if remote GitHub document changed
         if (doc.source === 'github' && doc.metadata?.github) {
           const gh = doc.metadata.github;
           githubService.checkRemoteChanged(gh.owner, gh.repo, gh.branch, gh.path, gh.commitSha).then((res) => {
@@ -148,8 +180,8 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
         }
       }
 
-      // Load document annotations
-      useAnnotationStore.getState().loadAnnotations(id);
+      void setHostWindowTitle(`${doc.title} — PageLoft`);
+      await useAnnotationStore.getState().loadAnnotations(id);
     } catch (err: unknown) {
       set({
         isLoading: false,
@@ -167,6 +199,7 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
         // ignore
       }
     }
+    void setHostWindowTitle('PageLoft — Read, Understand & Retain');
     set({
       activeDocument: null,
       documentContent: null,
@@ -190,7 +223,7 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
         type: 'pdf',
         page: clamped,
       };
-      libraryService.savePosition(activeDocument.id, position);
+      void libraryService.savePosition(activeDocument.id, position);
     }
   },
 
@@ -241,7 +274,6 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
         set({ isSearching: false });
       }
     } else if (activeDocument?.type === 'md' && typeof documentContent === 'string') {
-      // Markdown search
       const cleanQuery = query.toLowerCase();
       const lines = documentContent.split('\n');
       const results: SearchMatch[] = [];
@@ -297,7 +329,7 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
         type: 'md',
         scrollRatio,
       };
-      libraryService.savePosition(activeDocument.id, position);
+      void libraryService.savePosition(activeDocument.id, position);
     }
   },
 }));

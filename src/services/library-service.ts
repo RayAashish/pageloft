@@ -1,76 +1,122 @@
-import { documentRepository } from '../storage';
-import { DocumentRecord, DocumentType, DocumentPosition } from '../types';
+import { documentRepository, folderRepository } from '../storage';
+import { DocumentRecord, DocumentType, DocumentPosition, FolderRecord } from '../types';
 import { githubService } from './github-service';
 import { parseGitHubUrl } from '../reader-core/markdown/github-resolver';
 import { SAMPLE_SYSTEM_DESIGN_MD } from './sample-doc';
+import { convertFileBytesToPdf, getExtension } from '../reader-core/converter/document-converter';
+import { recordSyncTombstone } from './google-drive-sync';
 
 /**
- * Computes a SHA-256 hex hash from an ArrayBuffer or UTF-8 string.
+ * Computes a SHA-256 hex hash from an ArrayBuffer, Uint8Array, or UTF-8 string.
  */
-export async function calculateSha256(data: ArrayBuffer | string): Promise<string> {
-  const buffer = typeof data === 'string' ? new TextEncoder().encode(data) : data;
+export async function calculateSha256(data: ArrayBuffer | Uint8Array | string): Promise<string> {
+  let bytes: Uint8Array;
+  if (typeof data === 'string') {
+    bytes = new TextEncoder().encode(data);
+  } else if (data instanceof Uint8Array) {
+    bytes = data;
+  } else {
+    bytes = new Uint8Array(data);
+  }
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
   const hashBuffer = await crypto.subtle.digest('SHA-256', buffer);
   const hashArray = Array.from(new Uint8Array(hashBuffer));
   return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+export interface ImportLocalOptions {
+  folderId?: string | null;
+  convertMarkdownToPdf?: boolean;
+}
+
 export class LibraryService {
   /**
-   * Imports a local PDF or Markdown file into the offline-first database.
+   * Imports any supported document (PDF, DOCX, DOC, RTF, EPUB, DRM-free Apple Books .ibooks,
+   * Markdown, HTML, TXT/Code, PNG/JPG/WEBP) into IndexedDB.
+   * Non-PDF formats (and local Markdown when convertMarkdownToPdf=true) are automatically
+   * converted into uniform paginated A4 PDFs via PageLoft's client-side engine.
    */
-  async importLocalFile(file: File): Promise<DocumentRecord> {
-    const isPdf = file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
-    const isMd = file.name.toLowerCase().endsWith('.md') || file.name.toLowerCase().endsWith('.markdown') || file.type.includes('markdown') || file.type.includes('text');
+  async importLocalFile(file: File, options?: ImportLocalOptions): Promise<DocumentRecord> {
+    const ext = getExtension(file.name);
+    const convertMd = options?.convertMarkdownToPdf ?? true;
+    const isMarkdownFile =
+      ext === 'md' || ext === 'markdown' || file.type.includes('markdown');
 
-    if (!isPdf && !isMd) {
-      throw new Error('Unsupported file type. Please upload a PDF or Markdown (.md) file.');
+    if (isMarkdownFile && !convertMd) {
+      const blobData = await file.text();
+      const hash = await calculateSha256(blobData);
+      const existing = await documentRepository.findByHash(hash);
+      if (existing) return existing;
+
+      const docId = crypto.randomUUID();
+      const now = new Date().toISOString();
+      const title = file.name.replace(/\.[^/.]+$/, '') || 'Markdown Document';
+      const docRecord: DocumentRecord = {
+        id: docId,
+        type: 'md',
+        source: 'local',
+        hash,
+        title,
+        fileName: file.name,
+        fileSize: file.size,
+        mimeType: 'text/markdown',
+        folderId: options?.folderId ?? null,
+        lastReadTime: Date.now(),
+        createdAt: now,
+        updatedAt: now,
+        metadata: { fileSize: file.size, sourceFormat: 'MD' },
+      };
+      return documentRepository.saveDocument(docRecord, blobData);
     }
 
-    const type: DocumentType = isPdf ? 'pdf' : 'md';
-    let blobData: ArrayBuffer | string;
+    const rawBytes = new Uint8Array(await file.arrayBuffer());
+    const converted = await convertFileBytesToPdf(rawBytes, file.name, file.type);
 
-    if (isPdf) {
-      blobData = await file.arrayBuffer();
-    } else {
-      blobData = await file.text();
-    }
+    const exactBuf = new ArrayBuffer(converted.pdfBytes.byteLength);
+    new Uint8Array(exactBuf).set(converted.pdfBytes);
 
-    const hash = await calculateSha256(blobData);
-
-    // Check if duplicate already exists
+    const hash = await calculateSha256(converted.pdfBytes);
     const existing = await documentRepository.findByHash(hash);
     if (existing) {
+      if (options?.folderId && existing.folderId !== options.folderId) {
+        await documentRepository.assignFolder(existing.id, options.folderId);
+        return (await documentRepository.getDocument(existing.id)) || existing;
+      }
       return existing;
     }
 
     const docId = crypto.randomUUID();
     const now = new Date().toISOString();
-
-    const title = file.name.replace(/\.[^/.]+$/, ''); // remove extension
+    const type: DocumentType = 'pdf';
 
     const docRecord: DocumentRecord = {
       id: docId,
       type,
       source: 'local',
       hash,
-      title,
-      fileName: file.name,
-      fileSize: file.size,
-      mimeType: file.type || (isPdf ? 'application/pdf' : 'text/markdown'),
+      title: converted.title,
+      fileName: converted.sourceFormat === 'PDF' ? file.name : `${converted.title}.pdf`,
+      fileSize: exactBuf.byteLength,
+      mimeType: 'application/pdf',
+      folderId: options?.folderId ?? null,
+      lastReadTime: Date.now(),
       createdAt: now,
       updatedAt: now,
       metadata: {
-        fileSize: file.size,
+        fileSize: exactBuf.byteLength,
+        totalPages: converted.pageCount,
+        sourceFormat: converted.sourceFormat,
       },
     };
 
-    return documentRepository.saveDocument(docRecord, blobData);
+    return documentRepository.saveDocument(docRecord, exactBuf);
   }
 
   /**
    * Imports a Markdown file directly from a GitHub repository URL.
    */
-  async importFromGitHub(githubUrl: string): Promise<DocumentRecord> {
+  async importFromGitHub(githubUrl: string, folderId?: string | null): Promise<DocumentRecord> {
     const repoRef = parseGitHubUrl(githubUrl);
     if (!repoRef) {
       throw new Error('Invalid GitHub URL. Expected format: https://github.com/owner/repo or file link.');
@@ -79,13 +125,11 @@ export class LibraryService {
     let branch = repoRef.branch;
     let filePath = repoRef.path;
 
-    // If branch is HEAD or not specified, fetch default branch
     if (branch === 'HEAD' || !branch) {
       const info = await githubService.getRepoInfo(repoRef.owner, repoRef.repo);
       branch = info.defaultBranch;
     }
 
-    // If path is empty, default to README.md
     if (!filePath) {
       filePath = 'README.md';
     }
@@ -93,7 +137,6 @@ export class LibraryService {
     const { content, sha } = await githubService.fetchRawFile(repoRef.owner, repoRef.repo, branch, filePath);
     const hash = await calculateSha256(content);
 
-    // Check existing
     const existing = await documentRepository.findByHash(hash);
     if (existing) {
       return existing;
@@ -113,9 +156,12 @@ export class LibraryService {
       fileName,
       fileSize: new TextEncoder().encode(content).length,
       mimeType: 'text/markdown',
+      folderId: folderId ?? null,
+      lastReadTime: Date.now(),
       createdAt: now,
       updatedAt: now,
       metadata: {
+        sourceFormat: 'MD',
         github: {
           owner: repoRef.owner,
           repo: repoRef.repo,
@@ -156,9 +202,11 @@ export class LibraryService {
       fileName: 'system-design-primer.md',
       fileSize: new TextEncoder().encode(content).length,
       mimeType: 'text/markdown',
+      lastReadTime: Date.now(),
       createdAt: now,
       updatedAt: now,
       metadata: {
+        sourceFormat: 'MD',
         fileSize: new TextEncoder().encode(content).length,
       },
     };
@@ -166,25 +214,49 @@ export class LibraryService {
     return documentRepository.saveDocument(docRecord, content);
   }
 
-  /**
-   * Persists the reader's current page or scroll position.
-   */
   async savePosition(docId: string, position: DocumentPosition): Promise<void> {
     await documentRepository.updatePosition(docId, position);
   }
 
-  /**
-   * Lists all documents stored in IndexedDB.
-   */
   async getLibraryDocuments(): Promise<DocumentRecord[]> {
     return documentRepository.listDocuments();
   }
 
-  /**
-   * Deletes a document from the local database.
-   */
+  async assignDocumentFolder(docId: string, folderId: string | null): Promise<void> {
+    await documentRepository.assignFolder(docId, folderId);
+  }
+
   async removeDocument(docId: string): Promise<void> {
+    recordSyncTombstone('deletedDocuments', docId);
     await documentRepository.deleteDocument(docId, true);
+  }
+
+  async getFolders(): Promise<FolderRecord[]> {
+    return folderRepository.listFolders();
+  }
+
+  async createFolder(
+    name: string,
+    iconKey = 'book',
+    colorHex = '#4F46E5',
+    parentFolderId?: string | null
+  ): Promise<FolderRecord> {
+    return folderRepository.saveFolder({
+      id: crypto.randomUUID(),
+      name: name.trim(),
+      iconKey,
+      colorHex,
+      parentFolderId: parentFolderId ?? null,
+    });
+  }
+
+  async updateFolder(id: string, updates: Partial<FolderRecord>): Promise<FolderRecord | undefined> {
+    return folderRepository.updateFolder(id, updates);
+  }
+
+  async removeFolder(folderId: string): Promise<void> {
+    recordSyncTombstone('deletedFolders', folderId);
+    await folderRepository.deleteFolder(folderId);
   }
 }
 

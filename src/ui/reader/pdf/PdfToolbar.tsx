@@ -16,9 +16,11 @@ import {
   Languages,
   Expand,
   Shrink,
+  Download,
 } from 'lucide-react';
 import { useReaderStore } from '../../../stores/reader-store';
 import { useAnnotationStore } from '../../../stores/annotation-store';
+import { ExportModal } from '../../export/ExportModal';
 
 interface Props {
   onToggleBilingual?: () => void;
@@ -52,6 +54,7 @@ export const PdfToolbar: React.FC<Props> = ({
   const { isInkActive, setInkActive, annotations } = useAnnotationStore();
 
   const [inputPage, setInputPage] = useState(String(currentPage));
+  const [showExportModal, setShowExportModal] = useState(false);
 
   useEffect(() => {
     setInputPage(String(currentPage));
@@ -297,6 +300,16 @@ export const PdfToolbar: React.FC<Props> = ({
 
         <div className="h-4 w-px bg-gray-200 dark:border-zinc-800 mx-0.5 sm:mx-1" />
 
+        {/* Download / Share Annotated PDF */}
+        <button
+          onClick={() => setShowExportModal(true)}
+          title="Download or Share Annotated PDF"
+          className="p-1.5 rounded-lg text-xs flex items-center gap-1 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/50 transition-colors"
+        >
+          <Download className="w-3.5 h-3.5" />
+          <span className="hidden lg:inline">PDF</span>
+        </button>
+
         {/* Zen / Fullscreen Study Mode (Perfect for Tablets) */}
         <button
           onClick={toggleZenMode}
@@ -311,6 +324,8 @@ export const PdfToolbar: React.FC<Props> = ({
           <span className="hidden md:inline">{isZenMode ? 'Exit Zen' : 'Zen View'}</span>
         </button>
       </div>
+
+      <ExportModal isOpen={showExportModal} onClose={() => setShowExportModal(false)} />
     </div>
   );
 };

@@ -58,11 +58,21 @@
 }
 
 [data-theme="dark"] .pdf-page-container {
-  box-shadow: 0 4px 25px -2px rgba(0, 0, 0, 0.4);
+  background-color: #18181b;
+  box-shadow: 0 4px 25px -2px rgba(0, 0, 0, 0.5);
+}
+
+[data-theme="dark"] .pdf-page-canvas {
+  filter: invert(0.9) hue-rotate(180deg) brightness(0.96);
 }
 
 [data-theme="sepia"] .pdf-page-container {
-  filter: sepia(0.2) contrast(0.95);
+  background-color: #f6e7c8;
+  box-shadow: 0 4px 22px -2px rgba(67, 52, 34, 0.14);
+}
+
+[data-theme="sepia"] .pdf-page-canvas {
+  filter: sepia(0.28) brightness(0.96) contrast(0.96);
 }
 
 /* PDF.js Text Layer */

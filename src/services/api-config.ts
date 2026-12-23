@@ -1,24 +1,33 @@
 import { Capacitor } from '@capacitor/core';
+import { isTauriRuntime } from './platform-bridge';
 
-export const PRODUCTION_API_ORIGIN = 'https://readm-three.vercel.app';
+const envOrigin =
+  (typeof import.meta !== 'undefined' &&
+    (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_PAGELOFT_API_ORIGIN) ||
+  '';
+
+export const PRODUCTION_API_ORIGIN = envOrigin || 'https://pageloft-bay.vercel.app';
 
 /**
  * Returns the fully qualified API URL based on the current runtime platform.
- * In native Android/Capacitor apps, requests are directed to the live production
- * server (https://readm-three.vercel.app), whereas in web development/production,
- * relative paths are used.
+ * - On Vercel / local Vite dev / Express (`npm start`), returns relative `/api/...`.
+ * - Inside native Android/iOS Capacitor or future Tauri Desktop builds, directs API calls
+ *   to the live PageLoft Vercel origin (or VITE_PAGELOFT_API_ORIGIN if customized).
  */
 export function getApiUrl(path: string): string {
   const cleanPath = path.startsWith('/') ? path : `/${path}`;
 
-  // Check if running inside native Android/iOS app or Capacitor WebView
+  const isLocalDevServer =
+    typeof window !== 'undefined' &&
+    (window.location.port === '5180' || window.location.port === '3050');
+
   const isNative =
     Capacitor.isNativePlatform() ||
+    isTauriRuntime() ||
     (typeof window !== 'undefined' &&
       (window.location.protocol === 'capacitor:' ||
-        (window.location.hostname === 'localhost' &&
-          window.location.port !== '5180' &&
-          window.location.port !== '3050')));
+        window.location.protocol === 'file:' ||
+        (window.location.hostname === 'localhost' && !isLocalDevServer)));
 
   if (isNative) {
     return `${PRODUCTION_API_ORIGIN}${cleanPath}`;

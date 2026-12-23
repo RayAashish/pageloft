@@ -133,7 +133,13 @@ export const App: React.FC = () => {
   ]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-gray-50 dark:bg-zinc-950 transition-colors relative">
+    <div
+      className={`min-h-screen flex flex-col transition-colors relative ${
+        settings.theme === 'sepia'
+          ? 'bg-[#fbf0d9] text-[#433422]'
+          : 'bg-gray-50 dark:bg-zinc-950'
+      }`}
+    >
       {/* Top Navigation Bar: hidden in Zen study mode */}
       {!isZenMode && <Navbar />}
 

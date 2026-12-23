@@ -1,4 +1,5 @@
 import { AnnotationRecord, DocumentRecord, VocabEntryRecord } from '../../types';
+import { saveBinaryFile } from '../../services/platform-bridge';
 
 export class ExportService {
   /**
@@ -21,13 +22,13 @@ export class ExportService {
       `total_annotations: ${annotations.length}`,
       `total_vocabulary: ${vocab.length}`,
       'tags:',
-      '  - readmaster',
+      '  - pageloft',
       '  - reading-notes',
       '---',
       '',
       `# ${document.title} — Reading Notes & Annotations`,
       '',
-      `*Exported from ReadMaster on ${new Date().toLocaleDateString()}*`,
+      `*Exported from PageLoft on ${new Date().toLocaleDateString()}*`,
       '',
       '---',
       '',
@@ -113,7 +114,7 @@ export class ExportService {
       const front = `<b>${v.word}</b>${pronunciation}`;
       const back = senses;
       const context = v.sourceSentence || '';
-      const tags = 'readmaster technical-english';
+      const tags = 'pageloft technical-english';
 
       rows.push([
         front.replace(/"/g, '""'),
@@ -124,12 +125,11 @@ export class ExportService {
       ]);
     });
 
-    // Format with quotes and UTF-8 BOM
     const csvContent = rows
       .map((r) => r.map((cell) => `"${cell}"`).join(','))
       .join('\r\n');
 
-    return '\uFEFF' + csvContent; // \uFEFF ensures Excel and Anki detect UTF-8 properly
+    return '\uFEFF' + csvContent;
   }
 
   /**
@@ -143,7 +143,7 @@ export class ExportService {
     return JSON.stringify(
       {
         version: '1.0',
-        app: 'ReadMaster',
+        app: 'PageLoft',
         exportedAt: new Date().toISOString(),
         document,
         annotations,
@@ -155,18 +155,10 @@ export class ExportService {
   }
 
   /**
-   * Triggers a browser download of the content string.
+   * Triggers a cross-platform download (Web Blob or Tauri save adapter).
    */
-  downloadFile(content: string, filename: string, mimeType: string): void {
-    const blob = new Blob([content], { type: mimeType });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+  downloadFile(content: string | Uint8Array | Blob, filename: string, mimeType: string): void {
+    void saveBinaryFile(content, filename, mimeType);
   }
 }
 

@@ -232,7 +232,7 @@ export const PdfViewer: React.FC = () => {
   if (!pdfDocProxy) return null;
 
   return (
-    <div className={`flex flex-col ${isZenMode ? 'h-screen' : 'h-[calc(100vh-3.5rem)]'} overflow-hidden bg-gray-100 dark:bg-zinc-950`}>
+    <div className={`flex flex-col ${isZenMode ? 'h-screen' : 'h-[calc(100dvh-3.5rem)]'} overflow-hidden bg-gray-100 dark:bg-zinc-950 theme-sepia:bg-[#f2e2c2] transition-colors`}>
       {/* PDF Action Toolbar */}
       <PdfToolbar
         onToggleBilingual={() => setIsBilingualOpen(!isBilingualOpen)}

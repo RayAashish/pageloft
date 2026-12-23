@@ -221,7 +221,7 @@ export const PdfPage: React.FC<Props> = ({
       className="pdf-page-container shrink-0 relative my-4 rounded shadow-md bg-white select-text transition-shadow"
     >
       {/* Canvas Layer */}
-      <canvas ref={canvasRef} className="absolute inset-0 block rounded" />
+      <canvas ref={canvasRef} className="pdf-page-canvas absolute inset-0 block rounded" />
 
       {/* Text Layer for text selection & lookup */}
       <div ref={textLayerRef} className="textLayer" />

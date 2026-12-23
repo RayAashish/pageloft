@@ -95,13 +95,24 @@ export function renderStrokeToCanvas(
 
   if (outline.length < 2) return;
 
+  const isDarkTheme =
+    typeof document !== 'undefined' &&
+    document.documentElement?.getAttribute('data-theme') === 'dark';
+
+  const normalizedColor = (stroke.color || '').toLowerCase();
+  const isDarkInk =
+    normalizedColor === '#18181b' ||
+    normalizedColor === '#000000' ||
+    normalizedColor === '#000' ||
+    normalizedColor === '#0f172a';
+
   ctx.save();
   if (stroke.isHighlighter) {
-    ctx.globalCompositeOperation = 'multiply';
+    ctx.globalCompositeOperation = isDarkTheme ? 'screen' : 'multiply';
     ctx.fillStyle = stroke.color;
   } else {
     ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = stroke.color;
+    ctx.fillStyle = isDarkTheme && isDarkInk ? '#f4f4f5' : stroke.color;
   }
 
   ctx.beginPath();

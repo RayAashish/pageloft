@@ -1,16 +1,31 @@
 import { App as CapApp } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { Capacitor } from '@capacitor/core';
+import { isTauriRuntime } from './platform-bridge';
 
 export function isAndroidNative(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
 }
 
+export function isDesktopTauri(): boolean {
+  return isTauriRuntime();
+}
+
 export async function configureNativeStatusBar(theme: 'light' | 'dark' | 'sepia') {
+  // Update browser/PWA theme-color meta tag on all platforms
+  if (typeof document !== 'undefined') {
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute(
+        'content',
+        theme === 'dark' ? '#121214' : theme === 'sepia' ? '#f4ebd0' : '#ffffff'
+      );
+    }
+  }
+
   if (!Capacitor.isNativePlatform()) return;
 
   try {
-    // Crucial: ensure webview does NOT draw under status bar so system icons don't block the UI
     await StatusBar.setOverlaysWebView({ overlay: false });
 
     if (theme === 'dark') {
