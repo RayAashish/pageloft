@@ -17,6 +17,10 @@ android {
         versionCode = 5
         versionName = "4.0.0"
 
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+
         // Public Google OAuth Web Client ID for Credential Manager Sign-In (Android Client ID binds com.readmaster.app + SHA-1)
         buildConfigField(
             "String",
