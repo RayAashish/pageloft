@@ -138,7 +138,7 @@ npm run dev       # http://localhost:5180 (or `npm start` with Express API on :3
 
 Live production deployment: **[https://pageloft-bay.vercel.app](https://pageloft-bay.vercel.app)**
 
-> **Google Drive Web OAuth Setup:** To enable Google Drive Sign-In on the live web domain, add `https://pageloft-bay.vercel.app` (and `http://localhost:5180` for local dev) under **Authorized JavaScript origins** for Web Client ID `505127151715-11nm0tmjltg23mqj87bpj9e3367mdmlv.apps.googleusercontent.com` in Google Cloud Console. Local Guest Mode works immediately without login.
+> **Google Drive & Inkflow Web OAuth Setup:** Browser Sign-In uses Web Client ID `505127151715-r381go9r38tffcvou96kfb33haqbvstr.apps.googleusercontent.com` configured for `https://pageloft-bay.vercel.app` and `http://localhost:5180` inside the shared PageLoft Google Cloud project (`505127151715`). Local Guest Mode works immediately without login.
 
 ### 2. Packaging Desktop App with Tauri (macOS / Windows / Linux)
 The frontend in `src/` and build output in `dist/` are already Tauri 2.0 compatible (`vite.config.ts` uses `envPrefix: ['VITE_', 'TAURI_']`, `strictPort: true`, and `src/services/platform-bridge.ts` handles desktop WebView runtime + file save/external links):

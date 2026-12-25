@@ -14,7 +14,7 @@ import {
 export const GOOGLE_WEB_CLIENT_ID =
   (typeof import.meta !== 'undefined' &&
     (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_GOOGLE_WEB_CLIENT_ID) ||
-  '505127151715-11nm0tmjltg23mqj87bpj9e3367mdmlv.apps.googleusercontent.com';
+  '505127151715-r381go9r38tffcvou96kfb33haqbvstr.apps.googleusercontent.com';
 
 const MANIFEST_FILE_NAME = 'pageloft_manifest_v1.json';
 const DRIVE_SCOPES =
