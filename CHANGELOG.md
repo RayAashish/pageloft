@@ -2,6 +2,20 @@
 
 All notable releases and architectural milestones for **PageLoft** are documented in this file.
 
+## [4.2.0] - 2026-12-25 (`pageloft-v4.2` Razor-Sharp Vector & Hi-DPI Zoom Release)
+
+### Fixed & Improved
+- **Eliminated Blurry Inkflow Imported Notes (`inkpage-parser.ts`, `InkflowSyncEngine.kt`):**
+  - Replaced Web `0.68x` canvas PNG rasterization with **100% pure-vector `pdf-lib` PDF path emission** (grid/ruled/dot/Cornell/hex templates, quadratic Bezier handwriting strokes, `Multiply` blend highlighters, neon glow strokes, styled/searchable text boxes, and lossless native-resolution embedded images).
+  - Enabled `CanvasStrokeRenderer.create(forcePathRendering = true)` with exact PDF CTM (`pdfStrokeMatrix`), stroke-inclusive infinite page bounds, and crisp template rules in Android `InkflowSyncEngine.renderNotebookPdf`.
+  - Bumped Inkflow cache version (`INKFLOW_PDF_RENDER_VERSION = 2` / `CURRENT_RENDER_VERSION = 2`) so existing blurry cached Inkflow notebooks upgrade automatically on next sync without losing PageLoft highlights.
+- **Eliminated Blurry Zoomed PDFs & Blurry Stylus Writing on Android (`PdfPageEngine.kt`, `DryInkCanvasView.kt`, `InkCanvasView.kt`, `ReaderScreen.kt`):**
+  - Removed the `2.6f` render scale ceiling in `PdfPageEngine`; added dynamic OOM-safe whole-page scaling (`15MP` / `4096px` max) plus an LRU-cached **512px viewport-cropped zoom tile renderer** for razor-sharp PDF reading up to `10x` zoom.
+  - Passed true `scratchPageToScreenMatrix` (`worldToScreenMatrix` + vertical page offset) to `CanvasStrokeRenderer.draw(...)` and removed the redundant intermediate hardware layer on `DryInkCanvasView`, eliminating wide world-space AA feather blur on fine stylus writing.
+  - Raised default pen preset widths (`1.1f / 1.6f / 2.5f / 3.8f`, default `1.6f`) and normalized brush width + `epsilon` against actual page point width (`612pt` vs `1050pt+` Inkflow/infinite pages).
+- **Web Hi-DPI PDF.js & Freehand Ink Scaling (`PdfPage.tsx`, `PdfInkOverlay.tsx`, `ink-engine.ts`):**
+  - Enforced `>= 2x` Hi-DPI backing scale (safely bounded within `4096px` max canvas dimension) and proportional stroke width scaling across zoom levels.
+
 ## [4.1.0] - 2026-12-25 (`pageloft-v4.1` Cross-Platform Inkflow Sync Release)
 
 ### Added

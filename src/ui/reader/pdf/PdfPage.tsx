@@ -132,7 +132,12 @@ export const PdfPage: React.FC<Props> = ({
           currentRenderTaskRef.current = null;
         }
 
-        const dpr = window.devicePixelRatio || 1;
+        const rawDpr = Math.max(window.devicePixelRatio || 1, 2);
+        const maxCanvasDim = Math.max(viewport.width, viewport.height);
+        const dpr =
+          maxCanvasDim * rawDpr > 4096
+            ? Math.max(1, 4096 / Math.max(1, maxCanvasDim))
+            : rawDpr;
         canvas.width = Math.floor(viewport.width * dpr);
         canvas.height = Math.floor(viewport.height * dpr);
         canvas.style.width = `${viewport.width}px`;

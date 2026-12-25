@@ -8,11 +8,14 @@ import {
   assembleInkflowNotebookPdf,
   buildSingleInkPagePdf,
   computeAnnotationPageRemap,
+  InkflowAssetInput,
   InkflowPageMetadataHints,
   parseInkPage,
 } from '../reader-core/inkflow/inkpage-parser';
 import { calculateSha256 } from './library-service';
 import { DocumentRecord, FolderRecord, InkflowPageMapping } from '../types';
+
+export const INKFLOW_PDF_RENDER_VERSION = 2;
 
 export const INKFLOW_WORKER_URL =
   (typeof import.meta !== 'undefined' &&
@@ -146,34 +149,20 @@ async function fetchObjectBytes(token: string, objKey: string): Promise<Uint8Arr
   return new Uint8Array(await res.arrayBuffer());
 }
 
-async function loadImageElements(
+async function loadInkflowAssetBytes(
   token: string,
   notebookId: string,
   assetRefs: string[],
-  loaded: Map<string, HTMLImageElement>
+  loaded: Map<string, InkflowAssetInput>
 ): Promise<void> {
   const unique = Array.from(new Set(assetRefs.filter((r) => !loaded.has(r))));
-  if (unique.length === 0 || typeof Image === 'undefined') return;
+  if (unique.length === 0) return;
 
   await Promise.all(
     unique.map(async (assetRef) => {
       try {
         const bytes = await fetchObjectBytes(token, `assets/${notebookId}/${assetRef}`);
-        const copy = new Uint8Array(bytes.byteLength);
-        copy.set(bytes);
-        const blob = new Blob([copy.buffer]);
-        const url = URL.createObjectURL(blob);
-        try {
-          const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-            const el = new Image();
-            el.onload = () => resolve(el);
-            el.onerror = reject;
-            el.src = url;
-          });
-          loaded.set(assetRef, img);
-        } finally {
-          URL.revokeObjectURL(url);
-        }
+        loaded.set(assetRef, { bytes });
       } catch {
         // Non-fatal: continue rendering page cleanly if an image asset is missing
       }
@@ -336,10 +325,14 @@ export async function syncInkflowToPageLoft(
       modifiedAt: p.modifiedAt,
     }));
 
+    const existingInkflowMeta = existingDoc?.metadata?.inkflow as
+      | { renderVersion?: number; pages?: InkflowPageMapping[] }
+      | undefined;
     const isIdentical =
       Boolean(existingDoc) &&
       existingBlob?.data instanceof ArrayBuffer &&
       existingBlob.data.byteLength > 0 &&
+      existingInkflowMeta?.renderVersion === INKFLOW_PDF_RENDER_VERSION &&
       existingMetaPages.length === newPageMappings.length &&
       newPageMappings.every(
         (m, idx) =>
@@ -359,12 +352,12 @@ export async function syncInkflowToPageLoft(
 
     onStatus(`Syncing Inkflow notebook "${nb.title}" (${nbPages.length} pages)...`);
     const singlePagePdfs: Uint8Array[] = [];
-    const loadedAssets = new Map<string, HTMLImageElement>();
+    const loadedAssets = new Map<string, InkflowAssetInput>();
 
     for (let idx = 0; idx < nbPages.length; idx++) {
       const p = nbPages[idx];
       const pageHash = newPageMappings[idx].sha256;
-      const cacheKey = `${p.pageId}:${pageHash}`;
+      const cacheKey = `v${INKFLOW_PDF_RENDER_VERSION}:${p.pageId}:${pageHash}`;
 
       const cachedPage = await db.inkflowPageCache.get(cacheKey);
       if (cachedPage && cachedPage.pdfBytes?.byteLength > 0) {
@@ -379,7 +372,7 @@ export async function syncInkflowToPageLoft(
       const parsedPage = await parseInkPage(rawPageBytes, { verifyChecksum: false });
 
       if (parsedPage.images.length > 0) {
-        await loadImageElements(
+        await loadInkflowAssetBytes(
           accessToken,
           nb.notebookId,
           parsedPage.images.map((i) => i.assetRef),
@@ -456,6 +449,7 @@ export async function syncInkflowToPageLoft(
           notebookId: nb.notebookId,
           inkflowFolderId: nb.folderId,
           modifiedAt: nb.modifiedAt,
+          renderVersion: INKFLOW_PDF_RENDER_VERSION,
           pages: newPageMappings,
         },
       },

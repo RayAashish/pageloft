@@ -180,7 +180,7 @@ fun ReaderScreen(
     var totalPages by remember { mutableIntStateOf(document.pageCount.coerceAtLeast(1)) }
     var currentTool by remember { mutableStateOf(CanvasTool.BOOK) }
     var currentColor by remember { mutableIntStateOf(AndroidColor.parseColor("#111318")) }
-    var currentWidth by remember { mutableFloatStateOf(0.6f) }
+    var currentWidth by remember { mutableFloatStateOf(1.6f) }
     var canUndo by remember { mutableStateOf(false) }
     var canRedo by remember { mutableStateOf(false) }
     var isZenMode by remember { mutableStateOf(false) }
@@ -744,6 +744,9 @@ fun ReaderScreen(
 
                             currentTool = CanvasTool.BOOK
                             inkCanvasView?.activeTool = CanvasTool.BOOK
+                            strokeColor = currentColor
+                            strokeWidth = currentWidth
+                            this.themeMode = themeMode
                             isFixedScreen = isFixedScreen
                             documentId = document.id
 
@@ -1251,8 +1254,8 @@ fun ReaderScreen(
                                             inkCanvasView?.strokeColor = currentColor
                                         }
                                         if (currentWidth >= 8.0f) {
-                                            currentWidth = 1.5f
-                                            inkCanvasView?.strokeWidth = 1.5f
+                                            currentWidth = 1.6f
+                                            inkCanvasView?.strokeWidth = 1.6f
                                         }
                                     }
 
@@ -1297,10 +1300,10 @@ fun ReaderScreen(
                             )
                         } else {
                             listOf(
-                                0.8f to "Fine",
-                                1.5f to "Med",
-                                2.6f to "Bold",
-                                4.2f to "Thick"
+                                1.1f to "Fine",
+                                1.6f to "Med",
+                                2.5f to "Bold",
+                                3.8f to "Thick"
                             )
                         }
 

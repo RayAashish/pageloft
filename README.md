@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-v4.1.0-emerald?style=for-the-badge" alt="Version" />
+  <img src="https://img.shields.io/badge/Version-v4.2.0-emerald?style=for-the-badge" alt="Version" />
   <img src="https://img.shields.io/badge/Web-React%20%2B%20Vite%20%2B%20Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white" alt="Web Vercel" />
   <img src="https://img.shields.io/badge/Desktop-Tauri%202.0%20Ready-FFC131?style=for-the-badge&logo=tauri&logoColor=black" alt="Tauri Ready" />
   <img src="https://img.shields.io/badge/Android-Kotlin%20%2B%20Compose-7F52FF?style=for-the-badge&logo=android&logoColor=white" alt="Android" />
@@ -17,12 +17,12 @@
     <img src="https://img.shields.io/badge/Launch-Web%20App%20(Vercel)-0070F3?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Launch Web App" />
   </a>
   &nbsp;&nbsp;
-  <a href="https://github.com/RayAashish/pageloft/releases/download/pageloft-v4.1/PageLoft.apk">
-    <img src="https://img.shields.io/badge/Download-PageLoft.apk%20(v4.1.0)-25D366?style=for-the-badge&logo=android&logoColor=white" alt="Download PageLoft.apk" />
+  <a href="https://github.com/RayAashish/pageloft/releases/download/pageloft-v4.2/PageLoft.apk">
+    <img src="https://img.shields.io/badge/Download-PageLoft.apk%20(v4.2.0)-25D366?style=for-the-badge&logo=android&logoColor=white" alt="Download PageLoft.apk" />
   </a>
   &nbsp;&nbsp;
-  <a href="https://github.com/RayAashish/pageloft/releases/tag/pageloft-v4.1">
-    <img src="https://img.shields.io/badge/Release-pageloft--v4.1-1F2937?style=for-the-badge&logo=github&logoColor=white" alt="Release Notes" />
+  <a href="https://github.com/RayAashish/pageloft/releases/tag/pageloft-v4.2">
+    <img src="https://img.shields.io/badge/Release-pageloft--v4.2-1F2937?style=for-the-badge&logo=github&logoColor=white" alt="Release Notes" />
   </a>
 </p>
 
@@ -36,7 +36,12 @@ It seamlessly adapts from **5" phones up to 14.6" ultra tablets & desktop monito
 
 ---
 
-## Key Features (v4.1.0 — Web + Tauri-Ready + Android + Inkflow Bridge)
+## Key Features (v4.2.0 — Pure-Vector Rendering + Hi-DPI Tiling + Inkflow Bridge)
+
+* **Razor-Sharp Vector PDFs, Hi-DPI Tiled Zoom (up to 10x) & Screen-Space Ink AA:**
+  * **Android (`PdfPageEngine.kt`, `DryInkCanvasView.kt`, `InkCanvasView.kt`):** Dynamically scales whole-page PDF bitmaps inside a 15MP OOM-safe budget, switches seamlessly to **512px 1:1 viewport-cropped zoom tiles** up to **10x magnification**, passes exact `scratchPageToScreenMatrix` transforms into AndroidX Ink (`CanvasStrokeRenderer.draw`) so shader anti-aliasing runs in physical screen pixels, and normalizes stylus nib presets against page point width (`612pt` vs `1050pt+` Inkflow pages).
+  * **Web & Tauri (`inkpage-parser.ts`, `PdfPage.tsx`, `ink-engine.ts`):** Emits Inkflow paper grids, ruled lines, smooth quadratic Bezier ink curves, highlighters (`Multiply` blend mode), and styled text boxes as **true native PDF vectors in `pdf-lib`** (zero low-DPI PNG downsampling) paired with `>= 2x` Hi-DPI supersampled PDF.js/stylus canvases and zoom-scaled Freehand nib widths.
+  * **Automatic v2 Cache Upgrade:** Cache render versioning (`renderVersion = 2`) transparently regenerates any previously synced blurry Inkflow PDFs on next sync while keeping all PageLoft annotations intact.
 
 * **Read-Only Inkflow Cloud Sync Bridge (`inkflow-sync-service.ts`, `InkflowSyncEngine.kt`):**
   * Automatically pulls notebooks from **[Inkflow](https://github.com/RayAashish/inkflow)** (`meta/library.json`, `.inkpage` v1–v4 streams, images/PDF assets) into a dedicated **`Inkflow`** Study Folder inside PageLoft (preserving Inkflow subfolders) whenever signed in with the same Google account.

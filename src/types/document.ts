@@ -50,6 +50,7 @@ export interface InkflowDocumentMetadata {
   notebookId: string;
   inkflowFolderId?: string | null;
   modifiedAt: number;
+  renderVersion?: number;
   pages: InkflowPageMapping[];
 }
 

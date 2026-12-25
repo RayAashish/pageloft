@@ -84,9 +84,14 @@ export function renderStrokeToCanvas(
     p.pressure ?? 0.5,
   ]);
 
+  // Normalize stroke size to zoomed page width so Freehand stylus ink remains razor-sharp
+  // and proportional at any zoom level while letting options?.size override explicitly.
+  const zoomScaleFactor = pageWidth > 0 ? Math.max(0.75, pageWidth / 760) : 1;
+  const effectiveSize = options?.size ?? (stroke.size || 3) * zoomScaleFactor;
+
   const outline = getStroke(rawPoints, {
-    size: stroke.size || 3,
-    thinning: stroke.isHighlighter ? 0 : 0.5,
+    size: effectiveSize,
+    thinning: stroke.isHighlighter ? 0 : 0.45,
     smoothing: 0.5,
     streamline: 0.5,
     simulatePressure: true,

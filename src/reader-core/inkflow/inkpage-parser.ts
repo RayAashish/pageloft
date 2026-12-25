@@ -1,4 +1,24 @@
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import {
+  BlendMode,
+  LineCapStyle,
+  LineJoinStyle,
+  PDFDocument,
+  PDFImage,
+  PDFPage,
+  StandardFonts,
+  appendQuadraticCurve,
+  degrees,
+  lineTo,
+  moveTo,
+  popGraphicsState,
+  pushGraphicsState,
+  rgb,
+  setLineCap,
+  setLineJoin,
+  setLineWidth,
+  setStrokingRgbColor,
+  stroke,
+} from 'pdf-lib';
 import { toPdfWinAnsiSafe } from '../converter/document-converter';
 
 export const INKPAGE_MAGIC = 0x494e4b31; // "INK1"
@@ -589,78 +609,106 @@ function adaptNeutralForPaper(r: number, g: number, b: number, skip = false): { 
   return { r, g, b };
 }
 
-function rgba(r: number, g: number, b: number, a: number): string {
-  return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, a)).toFixed(3)})`;
-}
-
-function buildSmoothPath(ctx: CanvasRenderingContext2D, stroke: ParsedStroke): void {
-  const pts = stroke.points;
-  ctx.beginPath();
+function strokePointsToSvgPath(
+  strokeObj: ParsedStroke,
+  minX: number,
+  minY: number,
+  scale: number
+): string {
+  const pts = strokeObj.points;
+  if (pts.length === 0) return '';
+  const tx = (x: number) => ((x - minX) * scale).toFixed(2);
+  const ty = (y: number) => ((y - minY) * scale).toFixed(2);
   if (pts.length === 1) {
-    ctx.moveTo(pts[0].x, pts[0].y);
-    ctx.lineTo(pts[0].x + 0.1, pts[0].y + 0.1);
-    return;
+    const x0 = tx(pts[0].x);
+    const y0 = ty(pts[0].y);
+    return `M ${x0} ${y0} L ${(Number(x0) + 0.1).toFixed(2)} ${(Number(y0) + 0.1).toFixed(2)}`;
   }
-  ctx.moveTo(pts[0].x, pts[0].y);
+  const cmds: string[] = [`M ${tx(pts[0].x)} ${ty(pts[0].y)}`];
   for (let i = 1; i < pts.length - 1; i++) {
     const midX = (pts[i].x + pts[i + 1].x) * 0.5;
     const midY = (pts[i].y + pts[i + 1].y) * 0.5;
-    ctx.quadraticCurveTo(pts[i].x, pts[i].y, midX, midY);
+    cmds.push(`Q ${tx(pts[i].x)} ${ty(pts[i].y)} ${tx(midX)} ${ty(midY)}`);
   }
   const last = pts[pts.length - 1];
-  ctx.lineTo(last.x, last.y);
+  cmds.push(`L ${tx(last.x)} ${ty(last.y)}`);
+  return cmds.join(' ');
 }
 
-function drawPaperTemplate(ctx: CanvasRenderingContext2D, template: PaperTemplateName, g: PageGeometry): void {
+function drawVectorPaperTemplate(
+  pdfPage: PDFPage,
+  template: PaperTemplateName,
+  g: PageGeometry,
+  pdfW: number,
+  pdfH: number,
+  s: number
+): void {
   const { minX, minY, width, height } = g;
   const maxX = minX + width;
   const maxY = minY + height;
   const topStart = minY === 0 ? 136 : minY + 48;
   const bottomEnd = maxY === A4_HEIGHT ? maxY - 80 : maxY - 24;
+  const toPdfX = (wx: number) => (wx - minX) * s;
+  const toPdfY = (wy: number) => pdfH - (wy - minY) * s;
+  const gridColor = rgb(74 / 255, 52 / 255, 32 / 255);
+  const marginColor = rgb(181 / 255, 74 / 255, 20 / 255);
 
   if (template === 'BLANK') return;
   if (template === 'RULED') {
-    ctx.strokeStyle = 'rgba(74,52,32,0.12)';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
     for (let y = Math.ceil(topStart / 64) * 64; y < bottomEnd; y += 64) {
-      ctx.moveTo(minX, y);
-      ctx.lineTo(maxX, y);
+      pdfPage.drawLine({
+        start: { x: 0, y: toPdfY(y) },
+        end: { x: pdfW, y: toPdfY(y) },
+        thickness: Math.max(0.45, 1.5 * s),
+        color: gridColor,
+        opacity: 0.16,
+      });
     }
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(181,74,20,0.30)';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(180, minY);
-    ctx.lineTo(180, maxY);
-    ctx.stroke();
+    if (180 >= minX && 180 <= maxX) {
+      pdfPage.drawLine({
+        start: { x: toPdfX(180), y: 0 },
+        end: { x: toPdfX(180), y: pdfH },
+        thickness: Math.max(0.7, 2.4 * s),
+        color: marginColor,
+        opacity: 0.34,
+      });
+    }
     return;
   }
   if (template === 'GRID') {
     const spacing = 36;
-    ctx.strokeStyle = 'rgba(74,52,32,0.12)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
     for (let y = Math.floor(minY / spacing) * spacing; y < bottomEnd; y += spacing) {
       if (y >= topStart - 18) {
-        ctx.moveTo(minX, y);
-        ctx.lineTo(maxX, y);
+        pdfPage.drawLine({
+          start: { x: 0, y: toPdfY(y) },
+          end: { x: pdfW, y: toPdfY(y) },
+          thickness: Math.max(0.42, 1.35 * s),
+          color: gridColor,
+          opacity: 0.16,
+        });
       }
     }
     for (let x = Math.floor(minX / spacing) * spacing; x < maxX; x += spacing) {
-      ctx.moveTo(x, minY);
-      ctx.lineTo(x, maxY);
+      pdfPage.drawLine({
+        start: { x: toPdfX(x), y: 0 },
+        end: { x: toPdfX(x), y: pdfH },
+        thickness: Math.max(0.42, 1.35 * s),
+        color: gridColor,
+        opacity: 0.16,
+      });
     }
-    ctx.stroke();
     return;
   }
   if (template === 'DOT') {
-    ctx.fillStyle = 'rgba(74,52,32,0.25)';
     for (let y = Math.ceil(topStart / 64) * 64; y < bottomEnd; y += 64) {
       for (let x = Math.ceil(minX / 64) * 64; x < maxX; x += 64) {
-        ctx.beginPath();
-        ctx.arc(x, y, 2.6, 0, Math.PI * 2);
-        ctx.fill();
+        pdfPage.drawCircle({
+          x: toPdfX(x),
+          y: toPdfY(y),
+          size: Math.max(0.75, 2.6 * s),
+          color: gridColor,
+          opacity: 0.28,
+        });
       }
     }
     return;
@@ -668,64 +716,252 @@ function drawPaperTemplate(ctx: CanvasRenderingContext2D, template: PaperTemplat
   if (template === 'CORNELL') {
     const cueX = 400;
     const summaryY = Math.max(600, maxY - 800);
-    ctx.strokeStyle = 'rgba(181,74,20,0.30)';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(cueX, 140);
-    ctx.lineTo(cueX, summaryY);
-    ctx.moveTo(minX, 140);
-    ctx.lineTo(maxX, 140);
-    ctx.moveTo(minX, summaryY);
-    ctx.lineTo(maxX, summaryY);
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(74,52,32,0.12)';
-    ctx.lineWidth = 1.3;
-    ctx.beginPath();
-    for (let y = 204; y < summaryY; y += 64) {
-      ctx.moveTo(cueX, y);
-      ctx.lineTo(maxX, y);
+    if (cueX >= minX && cueX <= maxX) {
+      pdfPage.drawLine({
+        start: { x: toPdfX(cueX), y: toPdfY(summaryY) },
+        end: { x: toPdfX(cueX), y: toPdfY(140) },
+        thickness: Math.max(0.7, 2.4 * s),
+        color: marginColor,
+        opacity: 0.34,
+      });
     }
-    ctx.stroke();
+    pdfPage.drawLine({
+      start: { x: 0, y: toPdfY(140) },
+      end: { x: pdfW, y: toPdfY(140) },
+      thickness: Math.max(0.7, 2.4 * s),
+      color: marginColor,
+      opacity: 0.34,
+    });
+    pdfPage.drawLine({
+      start: { x: 0, y: toPdfY(summaryY) },
+      end: { x: pdfW, y: toPdfY(summaryY) },
+      thickness: Math.max(0.7, 2.4 * s),
+      color: marginColor,
+      opacity: 0.34,
+    });
+    for (let y = 204; y < summaryY; y += 64) {
+      pdfPage.drawLine({
+        start: { x: toPdfX(cueX), y: toPdfY(y) },
+        end: { x: pdfW, y: toPdfY(y) },
+        thickness: Math.max(0.42, 1.35 * s),
+        color: gridColor,
+        opacity: 0.16,
+      });
+    }
     return;
   }
   if (template === 'HEX') {
     const h = (42 * Math.sqrt(3)) / 2;
-    ctx.strokeStyle = 'rgba(74,52,32,0.12)';
-    ctx.lineWidth = 1.25;
-    ctx.beginPath();
     for (let y = Math.ceil(minY / h) * h; y < maxY; y += h) {
-      ctx.moveTo(minX, y);
-      ctx.lineTo(maxX, y);
+      pdfPage.drawLine({
+        start: { x: 0, y: toPdfY(y) },
+        end: { x: pdfW, y: toPdfY(y) },
+        thickness: Math.max(0.42, 1.35 * s),
+        color: gridColor,
+        opacity: 0.16,
+      });
     }
-    ctx.stroke();
   }
 }
 
-function renderInkPageToPngCanvas(
+export type InkflowAssetInput =
+  | HTMLImageElement
+  | { bytes: Uint8Array; mimeType?: string };
+
+async function embedInkflowAsset(
+  pdfDoc: PDFDocument,
+  asset: InkflowAssetInput | undefined
+): Promise<PDFImage | null> {
+  if (!asset) return null;
+  if ('bytes' in asset) {
+    const b = asset.bytes;
+    if (b.byteLength < 8) return null;
+    // PNG magic bytes: 89 50 4E 47
+    if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) {
+      return pdfDoc.embedPng(b);
+    }
+    // JPEG magic bytes: FF D8 FF
+    if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) {
+      return pdfDoc.embedJpg(b);
+    }
+    if (typeof document === 'undefined' || typeof Image === 'undefined') {
+      return null;
+    }
+    // Decode other bitmap formats (e.g. WebP) at full native resolution into PNG
+    const copy = new Uint8Array(b.byteLength);
+    copy.set(b);
+    const url = URL.createObjectURL(new Blob([copy.buffer]));
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = reject;
+        el.src = url;
+      });
+      return embedHtmlImageLossless(pdfDoc, img);
+    } catch {
+      return null;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+  return embedHtmlImageLossless(pdfDoc, asset);
+}
+
+async function embedHtmlImageLossless(
+  pdfDoc: PDFDocument,
+  img: HTMLImageElement
+): Promise<PDFImage | null> {
+  if (typeof document === 'undefined') return null;
+  const maxNative = 2800;
+  const natW = img.naturalWidth || img.width || 1;
+  const natH = img.naturalHeight || img.height || 1;
+  const downscale = Math.min(1, maxNative / Math.max(natW, natH));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(natW * downscale));
+  c.height = Math.max(1, Math.round(natH * downscale));
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  ctx.drawImage(img, 0, 0, c.width, c.height);
+  const pngBytes = await new Promise<Uint8Array>((resolve, reject) => {
+    c.toBlob((blob) => {
+      if (!blob) reject(new Error('Image PNG encode failed'));
+      else blob.arrayBuffer().then((buf) => resolve(new Uint8Array(buf))).catch(reject);
+    }, 'image/png');
+  });
+  return pdfDoc.embedPng(pngBytes);
+}
+
+function drawVectorInkStroke(
+  pdfPage: PDFPage,
+  s: ParsedStroke,
+  g: PageGeometry,
+  pdfH: number,
+  scale: number,
+  hasPageBg: boolean
+): void {
+  if (s.points.length === 0) return;
+  const raw = argbParts(s.colorArgb);
+  const adapted = adaptNeutralForPaper(
+    raw.r,
+    raw.g,
+    raw.b,
+    hasPageBg || s.family === 'HIGHLIGHTER' || s.family === 'NEON_GLOW'
+  );
+  const color = rgb(adapted.r / 255, adapted.g / 255, adapted.b / 255);
+  const r = adapted.r / 255;
+  const gr = adapted.g / 255;
+  const b = adapted.b / 255;
+
+  if (s.family === 'HIGHLIGHTER') {
+    const svgD = strokePointsToSvgPath(s, g.minX, g.minY, scale);
+    if (!svgD) return;
+    pdfPage.drawSvgPath(svgD, {
+      x: 0,
+      y: pdfH,
+      scale: 1,
+      borderColor: color,
+      borderWidth: Math.max(s.size, 8) * scale,
+      borderOpacity: raw.a > 0.7 ? 0.34 : Math.max(0.22, raw.a),
+      borderLineCap: LineCapStyle.Round,
+      blendMode: BlendMode.Multiply,
+    });
+    return;
+  }
+
+  if (s.family === 'NEON_GLOW') {
+    const svgD = strokePointsToSvgPath(s, g.minX, g.minY, scale);
+    if (!svgD) return;
+    pdfPage.drawSvgPath(svgD, {
+      x: 0,
+      y: pdfH,
+      scale: 1,
+      borderColor: color,
+      borderWidth: Math.max(1.2, s.size * 2.5) * scale,
+      borderOpacity: 0.26,
+      borderLineCap: LineCapStyle.Round,
+    });
+    pdfPage.drawSvgPath(svgD, {
+      x: 0,
+      y: pdfH,
+      scale: 1,
+      borderColor: color,
+      borderWidth: Math.max(0.75, s.size * 1.1) * scale,
+      borderOpacity: 0.96,
+      borderLineCap: LineCapStyle.Round,
+    });
+    return;
+  }
+
+  // Opaque/Pencil vector curves emitted directly as PDF path operators for razor-sharp infinite zoom
+  const alpha = s.family === 'PENCIL' ? raw.a * 0.82 : raw.a;
+  const baseWidth = Math.max(1.8, s.size) * scale;
+  if (alpha < 0.96) {
+    const svgD = strokePointsToSvgPath(s, g.minX, g.minY, scale);
+    if (!svgD) return;
+    pdfPage.drawSvgPath(svgD, {
+      x: 0,
+      y: pdfH,
+      scale: 1,
+      borderColor: color,
+      borderWidth: baseWidth,
+      borderOpacity: Math.max(0.15, alpha),
+      borderLineCap: LineCapStyle.Round,
+    });
+    return;
+  }
+
+  const pts = s.points;
+  const px = (wx: number) => (wx - g.minX) * scale;
+  const py = (wy: number) => pdfH - (wy - g.minY) * scale;
+  const ops = [
+    pushGraphicsState(),
+    setLineCap(LineCapStyle.Round),
+    setLineJoin(LineJoinStyle.Round),
+    setStrokingRgbColor(r, gr, b),
+    setLineWidth(baseWidth),
+    moveTo(px(pts[0].x), py(pts[0].y)),
+  ];
+
+  if (pts.length === 1) {
+    ops.push(lineTo(px(pts[0].x) + 0.06, py(pts[0].y) + 0.06));
+  } else {
+    for (let i = 1; i < pts.length - 1; i++) {
+      const midX = (pts[i].x + pts[i + 1].x) * 0.5;
+      const midY = (pts[i].y + pts[i + 1].y) * 0.5;
+      ops.push(appendQuadraticCurve(px(pts[i].x), py(pts[i].y), px(midX), py(midY)));
+    }
+    const last = pts[pts.length - 1];
+    ops.push(lineTo(px(last.x), py(last.y)));
+  }
+
+  ops.push(stroke(), popGraphicsState());
+  pdfPage.pushOperators(...ops);
+}
+
+/**
+ * Renders a single ParsedInkPage into a standalone PURE VECTOR PDF (`Uint8Array`) for crisp
+ * infinite-zoom readability, caching & splicing — zero low-DPI PNG rasterization of strokes/grids/text.
+ */
+export async function buildSingleInkPagePdf(
   page: ParsedInkPage,
   hints: InkflowPageMetadataHints,
-  loadedImages: Map<string, HTMLImageElement>
-): { pngPromise: Promise<Uint8Array>; geometry: PageGeometry } {
+  loadedImages: Map<string, InkflowAssetInput>
+): Promise<Uint8Array> {
   const layoutMode = hints.notebookLayoutMode || 'NOTEBOOK_A4';
   const geometry = classifyPageGeometry(page, layoutMode);
 
-  const maxSide = 2100;
-  const scale = Math.min(0.68, maxSide / Math.max(geometry.width, geometry.height));
-  const w = Math.max(1, Math.round(geometry.width * scale));
-  const h = Math.max(1, Math.round(geometry.height * scale));
+  const pdfDoc = await PDFDocument.create();
+  const pdfW = 595.28;
+  const scale = pdfW / geometry.width;
+  const pdfH = Math.max(420, Math.min(2200, geometry.height * scale));
+  const pdfPage = pdfDoc.addPage([pdfW, pdfH]);
 
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
+  const toPdfX = (wx: number) => (wx - geometry.minX) * scale;
+  const toPdfY = (wy: number) => pdfH - (wy - geometry.minY) * scale;
 
-  ctx.save();
-  ctx.setTransform(scale, 0, 0, scale, 0, 0);
-  ctx.translate(-geometry.minX, -geometry.minY);
-
-  // Archival paper base so PageLoft Dark & Eye-Care filters adapt naturally
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(geometry.minX, geometry.minY, geometry.width, geometry.height);
+  // Clean archival white paper base
+  pdfPage.drawRectangle({ x: 0, y: 0, width: pdfW, height: pdfH, color: rgb(1, 1, 1) });
 
   const sortedImgs = [...page.images].sort((a, b) => a.zIndex - b.zIndex);
   const bgImages = sortedImgs.filter((i) => i.type === 'page_bg');
@@ -733,169 +969,133 @@ function renderInkPageToPngCanvas(
   const hasPageBg = bgImages.length > 0;
 
   if (!hasPageBg) {
-    drawPaperTemplate(ctx, page.template, geometry);
+    drawVectorPaperTemplate(pdfPage, page.template, geometry, pdfW, pdfH, scale);
   }
 
   for (const img of bgImages) {
-    const el = loadedImages.get(img.assetRef);
-    if (!el) continue;
-    ctx.save();
-    ctx.drawImage(el, img.x, img.y, img.width, img.height);
-    ctx.restore();
+    const embedded = await embedInkflowAsset(pdfDoc, loadedImages.get(img.assetRef));
+    if (!embedded) continue;
+    const drawW = img.width * scale;
+    const drawH = img.height * scale;
+    pdfPage.drawImage(embedded, {
+      x: toPdfX(img.x),
+      y: toPdfY(img.y) - drawH,
+      width: drawW,
+      height: drawH,
+      rotate: img.rotation ? degrees(-img.rotation) : undefined,
+    });
   }
 
-  if (!hasPageBg && !geometry.isInfinite) {
-    ctx.strokeStyle = 'rgba(181,74,20,0.22)';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(88, 108);
-    ctx.lineTo(geometry.width - 88, 108);
-    ctx.stroke();
+  const boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const regularFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
 
-    const titleText = hints.pageTitle || page.title;
-    if (titleText) {
-      ctx.fillStyle = 'rgba(88,63,44,0.75)';
-      ctx.font = "700 28px Georgia, 'Times New Roman', serif";
-      ctx.textBaseline = 'alphabetic';
-      ctx.textAlign = 'left';
-      ctx.fillText(titleText.slice(0, 58), 92, 84);
+  if (!hasPageBg && !geometry.isInfinite) {
+    pdfPage.drawLine({
+      start: { x: toPdfX(88), y: toPdfY(108) },
+      end: { x: toPdfX(geometry.width - 88), y: toPdfY(108) },
+      thickness: Math.max(0.65, 2.2 * scale),
+      color: rgb(181 / 255, 74 / 255, 20 / 255),
+      opacity: 0.25,
+    });
+
+    const headerTitle = toPdfWinAnsiSafe(hints.pageTitle || page.title || '').trim();
+    if (headerTitle) {
+      pdfPage.drawText(headerTitle.slice(0, 58), {
+        x: toPdfX(92),
+        y: toPdfY(84),
+        size: Math.max(7.5, 26 * scale),
+        font: boldFont,
+        color: rgb(74 / 255, 52 / 255, 36 / 255),
+        opacity: 0.85,
+      });
     }
-    if (hints.pageNumberText) {
-      ctx.fillStyle = 'rgba(110,85,64,0.65)';
-      ctx.font = '400 24px monospace';
-      ctx.textAlign = 'right';
-      ctx.fillText(hints.pageNumberText, geometry.width - 92, geometry.height - 34);
-      ctx.textAlign = 'left';
+    const pageNumSafe = toPdfWinAnsiSafe(hints.pageNumberText || '').trim();
+    if (pageNumSafe) {
+      const sizePt = Math.max(7, 22 * scale);
+      const numWidth = regularFont.widthOfTextAtSize(pageNumSafe, sizePt);
+      pdfPage.drawText(pageNumSafe, {
+        x: toPdfX(geometry.width - 92) - numWidth,
+        y: toPdfY(geometry.height - 34),
+        size: sizePt,
+        font: regularFont,
+        color: rgb(100 / 255, 78 / 255, 60 / 255),
+        opacity: 0.72,
+      });
     }
   }
 
   for (const img of fgImages) {
-    const el = loadedImages.get(img.assetRef);
-    if (!el) continue;
-    ctx.drawImage(el, img.x, img.y, img.width, img.height);
+    const embedded = await embedInkflowAsset(pdfDoc, loadedImages.get(img.assetRef));
+    if (!embedded) continue;
+    const drawW = img.width * scale;
+    const drawH = img.height * scale;
+    pdfPage.drawImage(embedded, {
+      x: toPdfX(img.x),
+      y: toPdfY(img.y) - drawH,
+      width: drawW,
+      height: drawH,
+      rotate: img.rotation ? degrees(-img.rotation) : undefined,
+    });
   }
 
-  const drawOneStroke = (s: ParsedStroke) => {
-    if (s.points.length === 0) return;
-    const raw = argbParts(s.colorArgb);
-    const adapted = adaptNeutralForPaper(
-      raw.r,
-      raw.g,
-      raw.b,
-      hasPageBg || s.family === 'HIGHLIGHTER' || s.family === 'NEON_GLOW'
-    );
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
+  // Render Highlighters beneath opaque/pen strokes so handwriting & text stay crystal sharp
+  for (const s of page.strokes) {
     if (s.family === 'HIGHLIGHTER') {
-      ctx.globalCompositeOperation = 'multiply';
-      ctx.strokeStyle = rgba(adapted.r, adapted.g, adapted.b, raw.a > 0.7 ? 0.34 : Math.max(0.22, raw.a));
-      ctx.lineWidth = Math.max(s.size, 8);
-      buildSmoothPath(ctx, s);
-      ctx.stroke();
-    } else if (s.family === 'NEON_GLOW') {
-      buildSmoothPath(ctx, s);
-      ctx.strokeStyle = rgba(adapted.r, adapted.g, adapted.b, 0.25);
-      ctx.lineWidth = s.size * 2.6;
-      ctx.stroke();
-      ctx.strokeStyle = rgba(adapted.r, adapted.g, adapted.b, 0.96);
-      ctx.lineWidth = s.size * 1.1;
-      ctx.stroke();
-    } else {
-      ctx.strokeStyle = rgba(adapted.r, adapted.g, adapted.b, s.family === 'PENCIL' ? raw.a * 0.78 : raw.a);
-      ctx.lineWidth = Math.max(1.2, s.size);
-      buildSmoothPath(ctx, s);
-      ctx.stroke();
+      drawVectorInkStroke(pdfPage, s, geometry, pdfH, scale, hasPageBg);
     }
-    ctx.restore();
-  };
-
-  for (const s of page.strokes) {
-    if (s.family === 'HIGHLIGHTER') drawOneStroke(s);
   }
   for (const s of page.strokes) {
-    if (s.family !== 'HIGHLIGHTER') drawOneStroke(s);
+    if (s.family !== 'HIGHLIGHTER') {
+      drawVectorInkStroke(pdfPage, s, geometry, pdfH, scale, hasPageBg);
+    }
   }
 
+  // Vector visible + searchable CanvasTextBoxes
   for (const tb of [...page.textBoxes].sort((a, b) => a.zIndex - b.zIndex)) {
-    ctx.save();
+    const boxW = Math.max(40, tb.width * scale);
+    const boxH = Math.max(18, tb.height * scale);
+    const boxX = toPdfX(tb.x);
+    const boxBottomY = toPdfY(tb.y) - boxH;
+
+    if (tb.isFilled) {
+      const fc = argbParts(tb.fillColorArgb);
+      pdfPage.drawRectangle({
+        x: boxX,
+        y: boxBottomY,
+        width: boxW,
+        height: boxH,
+        color: rgb(fc.r / 255, fc.g / 255, fc.b / 255),
+        opacity: Math.max(0.15, fc.a),
+      });
+    }
+    if (tb.isBordered) {
+      const bc = argbParts(tb.borderColorArgb);
+      pdfPage.drawRectangle({
+        x: boxX,
+        y: boxBottomY,
+        width: boxW,
+        height: boxH,
+        borderColor: rgb(bc.r / 255, bc.g / 255, bc.b / 255),
+        borderWidth: 0.75,
+        borderOpacity: Math.max(0.25, bc.a),
+      });
+    }
+
     const tc = argbParts(tb.textColorArgb);
     const adaptedText = adaptNeutralForPaper(tc.r, tc.g, tc.b, hasPageBg);
-    ctx.fillStyle = rgba(adaptedText.r, adaptedText.g, adaptedText.b, tc.a);
-    const fontSizePx = Math.max(16, tb.fontSizeSp * 2.15);
-    ctx.font = `${tb.isBold ? '700' : '400'} ${fontSizePx}px sans-serif`;
-    ctx.textBaseline = 'top';
-    const lines = tb.text.split(/\r?\n/);
-    lines.slice(0, 24).forEach((ln, idx) => {
-      ctx.fillText(ln, tb.x + 14, tb.y + 14 + idx * fontSizePx * 1.3);
-    });
-    ctx.restore();
-  }
-
-  ctx.restore();
-
-  const pngPromise = new Promise<Uint8Array>((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (!blob) {
-        reject(new Error('Failed to rasterize Inkflow page canvas to PNG.'));
-        return;
-      }
-      blob.arrayBuffer().then((buf) => resolve(new Uint8Array(buf))).catch(reject);
-    }, 'image/png');
-  });
-
-  return { pngPromise, geometry };
-}
-
-/**
- * Renders a single ParsedInkPage into a standalone single-page PDF (`Uint8Array`) for caching & splicing.
- * Embeds hidden selectable text for typed CanvasTextBoxes and page metadata so PageLoft search & EN->HI/NE lookup work.
- */
-export async function buildSingleInkPagePdf(
-  page: ParsedInkPage,
-  hints: InkflowPageMetadataHints,
-  loadedImages: Map<string, HTMLImageElement>
-): Promise<Uint8Array> {
-  const { pngPromise, geometry } = renderInkPageToPngCanvas(page, hints, loadedImages);
-  const pngBytes = await pngPromise;
-
-  const pdfDoc = await PDFDocument.create();
-  const pdfW = 595.28;
-  const pdfH = Math.max(420, Math.min(1600, Math.round((pdfW * geometry.height) / geometry.width)));
-  const pdfPage = pdfDoc.addPage([pdfW, pdfH]);
-
-  const embeddedPng = await pdfDoc.embedPng(pngBytes);
-  pdfPage.drawImage(embeddedPng, { x: 0, y: 0, width: pdfW, height: pdfH });
-
-  // Invisible searchable/selectable text layer for typed boxes & title
-  const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
-  const sx = pdfW / geometry.width;
-  const sy = pdfH / geometry.height;
-
-  const safeTitle = toPdfWinAnsiSafe(hints.pageTitle || page.title || '').trim();
-  if (safeTitle) {
-    pdfPage.drawText(safeTitle.slice(0, 120), {
-      x: 24,
-      y: pdfH - 22,
-      size: 9,
-      font,
-      color: rgb(0, 0, 0),
-      opacity: 0,
-    });
-  }
-
-  for (const tb of page.textBoxes) {
-    const safeLines = toPdfWinAnsiSafe(tb.text || '').split(/\r?\n/).filter(Boolean);
-    safeLines.slice(0, 20).forEach((ln, idx) => {
-      const px = Math.max(4, Math.min(pdfW - 20, (tb.x - geometry.minX + 14) * sx));
-      const py = Math.max(6, Math.min(pdfH - 12, pdfH - (tb.y - geometry.minY + 14 + idx * 24) * sy));
-      pdfPage.drawText(ln.slice(0, 140), {
-        x: px,
+    const fontSizePt = Math.max(6.5, tb.fontSizeSp * 2.1 * scale);
+    const font = tb.isBold ? boldFont : regularFont;
+    const safeLines = toPdfWinAnsiSafe(tb.text || '').split(/\r?\n/);
+    safeLines.slice(0, 24).forEach((ln, idx) => {
+      if (!ln) return;
+      const py = Math.max(6, Math.min(pdfH - 8, toPdfY(tb.y + 14) - fontSizePt - idx * fontSizePt * 1.28));
+      pdfPage.drawText(ln.slice(0, 160), {
+        x: Math.max(4, Math.min(pdfW - 12, toPdfX(tb.x + 14))),
         y: py,
-        size: 8,
+        size: fontSizePt,
         font,
-        color: rgb(0, 0, 0),
-        opacity: 0,
+        color: rgb(adaptedText.r / 255, adaptedText.g / 255, adaptedText.b / 255),
+        opacity: tc.a > 0 ? Math.max(0.2, tc.a) : 1,
       });
     });
   }

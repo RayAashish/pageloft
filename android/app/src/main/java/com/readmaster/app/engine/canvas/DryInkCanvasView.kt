@@ -121,10 +121,7 @@ class DryInkCanvasView @JvmOverloads constructor(
     private val identityMatrix = Matrix()
     private val scratchPageToScreenMatrix = Matrix()
 
-    init {
-        // Explicitly enable GPU hardware acceleration layer for retina-sharp anti-aliasing
-        setLayerType(LAYER_TYPE_HARDWARE, null)
-    }
+    // Render directly into parent hardware DisplayList so zoomed vector ink & PDF bitmaps stay crystal sharp
 
     private val deskBackgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#EBECEF") // Soft reading desk background
@@ -530,7 +527,7 @@ class DryInkCanvasView @JvmOverloads constructor(
             canvas.save()
             canvas.drawRect(0f, 0f, pw, ph, paperPaint)
             if (hasNext) {
-                engine.drawPage(canvas, targetIndex, targetWidth) {}
+                engine.drawPage(canvas, targetIndex, targetWidth, allowZoomTiles = false) {}
                 drawPageStrokes(canvas, targetIndex)
             }
             canvas.restore()
@@ -688,7 +685,7 @@ class DryInkCanvasView @JvmOverloads constructor(
                 canvas.save()
                 canvas.clipPath(curlFrontPath)
                 canvas.drawRect(0f, 0f, pw, ph, paperPaint)
-                engine.drawPage(canvas, targetIndex, targetWidth) {}
+                engine.drawPage(canvas, targetIndex, targetWidth, allowZoomTiles = false) {}
                 drawPageStrokes(canvas, targetIndex)
                 canvas.restore()
 
@@ -808,6 +805,13 @@ class DryInkCanvasView @JvmOverloads constructor(
         val pageStrokes = pageStrokesMap[pageIndex] ?: return
         if (pageStrokes.isEmpty()) return
 
+        // Provide exact page-local -> screen linear transform so AndroidX Ink shader anti-aliasing
+        // operates in physical screen pixels at every zoom level (0.5x to 10x) without feather blur.
+        scratchPageToScreenMatrix.set(transform.worldToScreenMatrix)
+        if (readingMode == ReadingMode.CONTINUOUS_SCROLL) {
+            scratchPageToScreenMatrix.preTranslate(0f, getPageTopOffset(pageIndex))
+        }
+
         // 1. Highlighters drawn with MULTIPLY blend mode so underlying printed text stays 100% crisp & legible
         var hasHighlighters = false
         highlighterBounds.setEmpty()
@@ -835,7 +839,7 @@ class DryInkCanvasView @JvmOverloads constructor(
             for (i in 0 until pageStrokes.size) {
                 val stroke = pageStrokes[i]
                 if (isHighlighterStroke(stroke)) {
-                    strokeRenderer.draw(canvas, stroke, identityMatrix)
+                    strokeRenderer.draw(canvas, stroke, scratchPageToScreenMatrix)
                 }
             }
             canvas.restoreToCount(saveCount)
@@ -845,7 +849,7 @@ class DryInkCanvasView @JvmOverloads constructor(
         for (i in 0 until pageStrokes.size) {
             val stroke = pageStrokes[i]
             if (!isHighlighterStroke(stroke)) {
-                strokeRenderer.draw(canvas, resolveDisplayStroke(stroke), identityMatrix)
+                strokeRenderer.draw(canvas, resolveDisplayStroke(stroke), scratchPageToScreenMatrix)
             }
         }
     }

@@ -1,7 +1,9 @@
 package com.readmaster.app
 
 import com.readmaster.app.data.storage.StrokeStorage
+import com.readmaster.app.data.sync.InkflowLocalDocMeta
 import com.readmaster.app.data.sync.InkflowSyncEngine
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -82,5 +84,12 @@ class InkflowSyncEngineTest {
         assertEquals(listOf("hl-page-a"), remapped[0])
         assertTrue(!remapped.containsKey(1))
         assertEquals(listOf("hl-page-b-1", "ink-page-b-2"), remapped[2])
+    }
+
+    @Test
+    fun inkflowLocalDocMeta_defaultsLegacyCacheVersionToOneSoV2RebuildsCrispPdf() {
+        val legacyJson = """{"notebookId":"nb-1","orderedPageIds":["p-1"],"pageHashes":["abc"]}"""
+        val decoded = Json { ignoreUnknownKeys = true }.decodeFromString<InkflowLocalDocMeta>(legacyJson)
+        assertEquals(1, decoded.renderVersion)
     }
 }

@@ -117,7 +117,8 @@ data class InkflowDeltaResponse(
 data class InkflowLocalDocMeta(
     val notebookId: String,
     val orderedPageIds: List<String> = emptyList(),
-    val pageHashes: List<String> = emptyList()
+    val pageHashes: List<String> = emptyList(),
+    val renderVersion: Int = 1
 )
 
 @Serializable
@@ -223,6 +224,7 @@ object InkflowSyncEngine {
     private const val A4_H = 2970f
     private const val PDF_W = 1050
     private const val PDF_H = 1485
+    private const val CURRENT_RENDER_VERSION = 2
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -480,13 +482,13 @@ object InkflowSyncEngine {
     }
 
     private fun drawTemplate(canvas: Canvas, templateOrdinal: Int, width: Float, height: Float) {
-        val gridPaint = Paint().apply {
-            color = Color.argb(30, 74, 52, 32)
-            strokeWidth = 1.3f
+        val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(46, 74, 52, 32)
+            strokeWidth = 1.8f
         }
-        val marginPaint = Paint().apply {
-            color = Color.argb(75, 181, 74, 20)
-            strokeWidth = 2.4f
+        val marginPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(85, 181, 74, 20)
+            strokeWidth = 2.6f
         }
         when (templateOrdinal) {
             0 -> Unit // BLANK
@@ -556,8 +558,10 @@ object InkflowSyncEngine {
     ) {
         val tempFile = File(destPdf.parentFile, "${destPdf.name}.tmp")
         val pdfDocument = PdfDocument()
-        val strokeRenderer = CanvasStrokeRenderer.create()
-        val identityMatrix = Matrix()
+        // Force pure vector Path output on Android PdfDocument Canvas so strokes never fall back
+        // to coarse off-screen bitmaps when scaled or zoomed in PageLoft.
+        val strokeRenderer = CanvasStrokeRenderer.create(forcePathRendering = true)
+        val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
         try {
             parsedPages.forEachIndexed { idx, (meta, parsed) ->
@@ -567,6 +571,13 @@ object InkflowSyncEngine {
                 var maxY = A4_H
 
                 if (notebook.pageLayoutMode == "INFINITE" || notebook.pageLayoutMode == "BOOK_INFINITE") {
+                    for (stroke in parsed.strokes) {
+                        val b = stroke.shape.computeBoundingBox() ?: continue
+                        minX = min(minX, b.xMin - 160f)
+                        minY = min(minY, b.yMin - 160f)
+                        maxX = max(maxX, b.xMax + 160f)
+                        maxY = max(maxY, b.yMax + 160f)
+                    }
                     for (img in parsed.images) {
                         minX = min(minX, img.x - 160f)
                         minY = min(minY, img.y - 160f)
@@ -585,6 +596,10 @@ object InkflowSyncEngine {
                 val contentH = (maxY - minY).coerceIn(A4_H, 8000f)
                 val pdfScale = PDF_W.toFloat() / contentW
                 val pageH = (contentH * pdfScale).toInt().coerceIn(PDF_H, 3200)
+                val pdfStrokeMatrix = Matrix().apply {
+                    setScale(pdfScale, pdfScale)
+                    preTranslate(-minX, -minY)
+                }
 
                 val pageInfo = PdfDocument.PageInfo.Builder(PDF_W, pageH, idx + 1).create()
                 val pdfPage = pdfDocument.startPage(pageInfo)
@@ -601,22 +616,22 @@ object InkflowSyncEngine {
 
                 if (bgImages.isEmpty()) {
                     drawTemplate(canvas, parsed.templateOrdinal, contentW, contentH)
-                    val dividerPaint = Paint().apply {
-                        color = Color.argb(56, 181, 74, 20)
-                        strokeWidth = 2.2f
+                    val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.argb(68, 181, 74, 20)
+                        strokeWidth = 2.4f
                     }
                     canvas.drawLine(88f, 108f, contentW - 88f, 108f, dividerPaint)
                     val titleStr = meta.title.ifBlank { parsed.title.ifBlank { notebook.title } }
                     if (titleStr.isNotBlank()) {
                         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                            color = Color.argb(190, 88, 63, 44)
+                            color = Color.argb(215, 68, 49, 34)
                             textSize = 28f
                             isFakeBoldText = true
                         }
                         canvas.drawText(titleStr.take(58), 92f, 84f, titlePaint)
                     }
                     val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = Color.argb(165, 110, 85, 64)
+                        color = Color.argb(180, 92, 70, 52)
                         textSize = 24f
                         textAlign = Paint.Align.RIGHT
                     }
@@ -632,18 +647,52 @@ object InkflowSyncEngine {
                                 canvas.rotate(img.rotation, img.x + img.width * 0.5f, img.y + img.height * 0.5f)
                             }
                             val dst = android.graphics.RectF(img.x, img.y, img.x + img.width, img.y + img.height)
-                            canvas.drawBitmap(bmp, null, dst, null)
+                            canvas.drawBitmap(bmp, null, dst, bitmapPaint)
                             canvas.restore()
                             bmp.recycle()
                         }
                     }
                 }
 
-                for (stroke in parsed.strokes) {
-                    strokeRenderer.draw(canvas, stroke, identityMatrix)
+                // Draw highlighter strokes first so printed/ink content above remains sharp and vivid
+                parsed.strokes.forEachIndexed { sIdx, stroke ->
+                    val isNeon = parsed.isNeonFlags.getOrElse(sIdx) { false }
+                    if (!isNeon && stroke.brush.family == StockBrushes.highlighter()) {
+                        strokeRenderer.draw(canvas, stroke, pdfStrokeMatrix)
+                    }
+                }
+                parsed.strokes.forEachIndexed { sIdx, stroke ->
+                    val isNeon = parsed.isNeonFlags.getOrElse(sIdx) { false }
+                    if (!isNeon && stroke.brush.family != StockBrushes.highlighter()) {
+                        val drawStroke = if (stroke.brush.size < 2.2f) {
+                            val crispBrush = Brush.createWithColorIntArgb(
+                                stroke.brush.family,
+                                stroke.brush.colorIntArgb,
+                                2.2f,
+                                stroke.brush.epsilon.coerceAtLeast(0.05f)
+                            )
+                            Stroke(crispBrush, stroke.inputs)
+                        } else {
+                            stroke
+                        }
+                        strokeRenderer.draw(canvas, drawStroke, pdfStrokeMatrix)
+                    }
+                }
+                parsed.strokes.forEachIndexed { sIdx, stroke ->
+                    val isNeon = parsed.isNeonFlags.getOrElse(sIdx) { false }
+                    if (isNeon) {
+                        strokeRenderer.draw(canvas, stroke, pdfStrokeMatrix)
+                    }
                 }
 
                 for (tb in parsed.textBoxes) {
+                    if (tb.isFilled) {
+                        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color = tb.fillColorArgb
+                            style = Paint.Style.FILL
+                        }
+                        canvas.drawRoundRect(tb.x, tb.y, tb.x + tb.width, tb.y + tb.height, 10f, 10f, fillPaint)
+                    }
                     val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                         color = adaptNeutralInkForPdfPaper(tb.textColorArgb, isHighlighter = false, isNeon = false)
                         textSize = max(24f, tb.fontSizeSp * 2.15f)
@@ -786,6 +835,7 @@ object InkflowSyncEngine {
 
             val upToDate = destPdf.exists() && destPdf.length() > 0L &&
                 oldMeta != null &&
+                oldMeta.renderVersion == CURRENT_RENDER_VERSION &&
                 oldMeta.orderedPageIds == newPageIds &&
                 oldMeta.pageHashes == newHashes
 
@@ -841,7 +891,16 @@ object InkflowSyncEngine {
                 nextLastPage = (pageMap[nextLastPage] ?: nextLastPage).coerceIn(0, (nbPages.size - 1).coerceAtLeast(0))
             }
 
-            metaFile.writeText(json.encodeToString(InkflowLocalDocMeta(nb.notebookId, newPageIds, newHashes)))
+            metaFile.writeText(
+                json.encodeToString(
+                    InkflowLocalDocMeta(
+                        notebookId = nb.notebookId,
+                        orderedPageIds = newPageIds,
+                        pageHashes = newHashes,
+                        renderVersion = CURRENT_RENDER_VERSION
+                    )
+                )
+            )
 
             val hash = DocumentConverterEngine.computeSha256(destPdf)
             val now = System.currentTimeMillis()

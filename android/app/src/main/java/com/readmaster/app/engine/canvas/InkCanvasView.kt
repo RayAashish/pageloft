@@ -177,7 +177,7 @@ class InkCanvasView @JvmOverloads constructor(
             activeBrush = createBrushForTool(toolForBrush, value, strokeWidth)
         }
 
-    var strokeWidth: Float = 0.6f
+    var strokeWidth: Float = 1.6f
         set(value) {
             field = value
             val toolForBrush = if (activeTool == CanvasTool.BOOK_HIGHLIGHT) CanvasTool.HIGHLIGHT else activeTool
@@ -387,21 +387,39 @@ class InkCanvasView @JvmOverloads constructor(
         }
     }
 
+    private fun currentPagePointWidth(): Float {
+        val targetPage = if (readingMode == ReadingMode.BOOK_FLIP) {
+            dryInkView.currentPdfPageIndex
+        } else {
+            lastActiveStrokeTargetPage.coerceIn(0, (pageEngine.pageCount - 1).coerceAtLeast(0))
+        }
+        return pageEngine.getPageSize(targetPage)?.first?.toFloat() ?: 612f
+    }
+
+    private fun refreshActiveBrush() {
+        val toolForBrush = if (activeTool == CanvasTool.BOOK_HIGHLIGHT) CanvasTool.HIGHLIGHT else activeTool
+        activeBrush = createBrushForTool(toolForBrush, strokeColor, strokeWidth)
+    }
+
     private fun createBrushForTool(tool: CanvasTool, color: Int, size: Float): Brush {
         return when (tool) {
             CanvasTool.PEN -> {
-                // High-precision solid ink with consistent width & zero fading - holds full intensity while writing and after lift
-                Brush.createWithColorIntArgb(StockBrushes.marker(), color, size, 0.01f)
+                // Normalize nib width against standard 612pt PDF coordinates so ink looks identically
+                // crisp and bold on both 612pt PDFs and wider 1050pt+ Inkflow/infinite pages.
+                val normFactor = (currentPagePointWidth() / 612f).coerceIn(1.0f, 2.5f)
+                val resolvedSize = (size * normFactor).coerceIn(1.0f, 28f)
+                val resolvedEpsilon = (0.035f * normFactor).coerceIn(0.025f, 0.14f)
+                Brush.createWithColorIntArgb(StockBrushes.marker(), color, resolvedSize, resolvedEpsilon)
             }
             CanvasTool.HIGHLIGHT, CanvasTool.BOOK_HIGHLIGHT -> {
                 // In PDF points: standard text line height in printed books is ~14-18 pt.
                 // Size directly specifies the highlighter height in PDF points.
                 val highlighterSize = size.coerceIn(10f, 36f)
                 val translucentColor = (color and 0x00FFFFFF) or (0x55 shl 24) // 33% alpha matching note engine
-                Brush.createWithColorIntArgb(StockBrushes.highlighter(), translucentColor, highlighterSize, 0.01f)
+                Brush.createWithColorIntArgb(StockBrushes.highlighter(), translucentColor, highlighterSize, 0.02f)
             }
             CanvasTool.ERASER, CanvasTool.LASSO, CanvasTool.TRANSLATE, CanvasTool.BOOK -> {
-                Brush.createWithColorIntArgb(StockBrushes.marker(), Color.TRANSPARENT, 1f, 0.01f)
+                Brush.createWithColorIntArgb(StockBrushes.marker(), Color.TRANSPARENT, 1f, 0.02f)
             }
         }
     }
@@ -1040,6 +1058,7 @@ class InkCanvasView @JvmOverloads constructor(
                 predictor.record(event)
                 activeStrokePages[pointerId] = targetPageIndex
                 lastActiveStrokeTargetPage = targetPageIndex
+                refreshActiveBrush()
 
                 // Map touch events to page coordinates
                 val pageTop = if (readingMode == ReadingMode.BOOK_FLIP) 0f else dryInkView.getPageTopOffset(targetPageIndex)

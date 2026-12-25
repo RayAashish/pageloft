@@ -116,9 +116,11 @@ export const PdfInkOverlay: React.FC<Props> = ({ pageNumber, width, height }) =>
     ctx.clearRect(0, 0, width, height);
   }, [width, height]);
 
-  // Configure Hi-DPI resolution on dry & live canvases ONLY when page dimensions change
+  // Configure Hi-DPI resolution on dry & live canvases cleanly within GPU max canvas limits
   useEffect(() => {
-    const dpr = window.devicePixelRatio || 1;
+    const rawDpr = Math.max(window.devicePixelRatio || 1, 2);
+    const maxDim = Math.max(width, height);
+    const dpr = maxDim * rawDpr > 4096 ? Math.max(1, 4096 / Math.max(1, maxDim)) : rawDpr;
 
     const dryCanvas = dryCanvasRef.current;
     if (dryCanvas) {

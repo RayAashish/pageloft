@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { PDFDocument } from 'pdf-lib';
 import {
+  buildSingleInkPagePdf,
+  classifyPageGeometry,
   computeAnnotationPageRemap,
   computeCrc32,
   INKPAGE_MAGIC,
@@ -7,6 +10,7 @@ import {
 } from '../reader-core/inkflow/inkpage-parser';
 import {
   ensureInkflowFolderTree,
+  INKFLOW_PDF_RENDER_VERSION,
   INKFLOW_ROOT_FOLDER_ID,
   remapDocAnnotationsForInkflow,
 } from '../services/inkflow-sync-service';
@@ -153,5 +157,66 @@ describe('Inkflow Integration & Highlight Remapping', () => {
     if (updated?.anchor.type === 'pdf') {
       expect(updated.anchor.page).toBe(3);
     }
+  });
+
+  it('builds pure-vector single-page PDFs from .inkpage strokes without PNG rasterization and bumps renderVersion', async () => {
+    const raw = buildMinimalV4InkPage();
+    const parsed = await parseInkPage(raw, { verifyChecksum: true });
+    // Add a multi-point curved stroke + highlighter to test quadratic spline + translucent path emission
+    parsed.strokes.push({
+      strokeId: 'curve-1',
+      family: 'PEN',
+      colorArgb: 0xff111318 | 0,
+      size: 5.5,
+      epsilon: 0.08,
+      points: [
+        { x: 120, y: 400, pressure: 0.7 },
+        { x: 240, y: 450, pressure: 0.8 },
+        { x: 380, y: 410, pressure: 0.75 },
+        { x: 510, y: 470, pressure: 0.7 },
+      ],
+    });
+    parsed.strokes.push({
+      strokeId: 'hl-1',
+      family: 'HIGHLIGHTER',
+      colorArgb: 0x55ffd600 | 0,
+      size: 18,
+      epsilon: 0.08,
+      points: [
+        { x: 140, y: 500, pressure: 0.5 },
+        { x: 460, y: 502, pressure: 0.5 },
+      ],
+    });
+
+    const pdfBytes = await buildSingleInkPagePdf(
+      parsed,
+      { pageTitle: 'Segment Tree Notes', pageNumberText: '1 / 1', notebookLayoutMode: 'NOTEBOOK_A4' },
+      new Map()
+    );
+    const pdfText = new TextDecoder('latin1').decode(pdfBytes);
+
+    expect(pdfText.startsWith('%PDF-')).toBe(true);
+    // Pure vector content stream uses stroke operators without raster XObject Image for strokes/grid
+    expect(pdfText).not.toContain('/Subtype /Image');
+    const loaded = await PDFDocument.load(pdfBytes);
+    expect(loaded.getPageCount()).toBe(1);
+    expect(INKFLOW_PDF_RENDER_VERSION).toBeGreaterThanOrEqual(2);
+  });
+
+  it('expands infinite page geometry bounds to include distant strokes without clipping', async () => {
+    const raw = buildMinimalV4InkPage();
+    const parsed = await parseInkPage(raw, { verifyChecksum: true });
+    parsed.strokes.push({
+      strokeId: 'far-stroke',
+      family: 'PEN',
+      colorArgb: 0xff000000 | 0,
+      size: 4,
+      epsilon: 0.1,
+      points: [{ x: 3200, y: 4100, pressure: 0.7 }],
+    });
+    const geo = classifyPageGeometry(parsed, 'BOOK_INFINITE');
+    expect(geo.isInfinite).toBe(true);
+    expect(geo.width).toBeGreaterThan(3000);
+    expect(geo.height).toBeGreaterThan(4000);
   });
 });
