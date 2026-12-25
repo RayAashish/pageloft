@@ -98,6 +98,12 @@ export const DocumentCard: React.FC<Props> = ({ document: doc }) => {
               </span>
             )}
 
+            {doc.source === 'inkflow' && (
+              <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-900/60">
+                Inkflow Sync
+              </span>
+            )}
+
             {currentFolder && (
               <span
                 style={{ backgroundColor: `${currentFolder.colorHex}18`, color: currentFolder.colorHex }}

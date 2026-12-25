@@ -18,7 +18,7 @@ export const GOOGLE_WEB_CLIENT_ID =
 
 const MANIFEST_FILE_NAME = 'pageloft_manifest_v1.json';
 const DRIVE_SCOPES =
-  'https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email';
+  'openid https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email';
 const STORAGE_AUTH_KEY = 'pageloft_google_account_v1';
 const STORAGE_TOMBSTONES_KEY = 'pageloft_sync_tombstones_v1';
 const TOMBSTONE_RETENTION_MS = 30 * 24 * 3600 * 1000;
@@ -277,6 +277,10 @@ export function hasActiveDriveToken(): boolean {
   return Boolean(inMemoryAccessToken && Date.now() < tokenExpiresAtMs - 30_000);
 }
 
+export function getInMemoryDriveAccessToken(): string | null {
+  return hasActiveDriveToken() ? inMemoryAccessToken : null;
+}
+
 export function signOutGoogleDrive(): void {
   inMemoryAccessToken = null;
   tokenExpiresAtMs = 0;
@@ -349,6 +353,9 @@ export async function authorizeGoogleDrive(prompt: 'consent' | '' = 'consent'): 
     localStorage.setItem(STORAGE_AUTH_KEY, JSON.stringify(account));
   } catch {
     // ignore
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('pageloft-auth-changed'));
   }
   return { account, accessToken };
 }

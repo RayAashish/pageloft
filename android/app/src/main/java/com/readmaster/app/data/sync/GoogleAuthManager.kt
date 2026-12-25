@@ -54,6 +54,8 @@ object GoogleAuthManager {
     private const val KEY_WIFI_ONLY_PDFS = "sync_wifi_only_pdfs"
     private const val KEY_LAST_SYNC_MS = "sync_last_timestamp"
     private const val KEY_DEVICE_ID = "sync_device_id"
+    private const val KEY_ID_TOKEN = "signed_in_id_token"
+    private const val KEY_ID_TOKEN_EXP_SEC = "signed_in_id_token_exp"
 
     const val DRIVE_APPDATA_SCOPE = "https://www.googleapis.com/auth/drive.appdata"
 
@@ -74,13 +76,59 @@ object GoogleAuthManager {
         return GoogleAccountProfile(email = email, displayName = name, photoUrl = photo)
     }
 
-    fun saveSignedInProfile(context: Context, profile: GoogleAccountProfile) {
-        context.getSharedPreferences(PREF_SYNC, Context.MODE_PRIVATE)
-            .edit()
+    fun saveSignedInProfile(context: Context, profile: GoogleAccountProfile, idToken: String? = null) {
+        val prefs = context.getSharedPreferences(PREF_SYNC, Context.MODE_PRIVATE).edit()
             .putString(KEY_EMAIL, profile.email)
             .putString(KEY_NAME, profile.displayName)
             .putString(KEY_PHOTO, profile.photoUrl)
-            .apply()
+        if (!idToken.isNullOrBlank()) {
+            prefs.putString(KEY_ID_TOKEN, idToken)
+            prefs.putLong(KEY_ID_TOKEN_EXP_SEC, extractJwtExpirySec(idToken))
+        }
+        prefs.apply()
+    }
+
+    private fun extractJwtExpirySec(jwt: String): Long {
+        return runCatching {
+            val parts = jwt.split(".")
+            if (parts.size < 2) return 0L
+            val decoded = android.util.Base64.decode(
+                parts[1],
+                android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
+            )
+            org.json.JSONObject(String(decoded, Charsets.UTF_8)).optLong("exp", 0L)
+        }.getOrDefault(0L)
+    }
+
+    suspend fun getFreshIdToken(context: Context): String? {
+        val prefs = context.getSharedPreferences(PREF_SYNC, Context.MODE_PRIVATE)
+        val cached = prefs.getString(KEY_ID_TOKEN, null)
+        val expSec = prefs.getLong(KEY_ID_TOKEN_EXP_SEC, 0L)
+        val nowSec = System.currentTimeMillis() / 1000L
+        if (!cached.isNullOrBlank() && expSec > nowSec + 120L) {
+            return cached
+        }
+        // Silently refresh ID token via Credential Manager without disturbing user
+        return withContext(Dispatchers.Main) {
+            runCatching {
+                val cm = CredentialManager.create(context)
+                val opt = GetGoogleIdOption.Builder()
+                    .setFilterByAuthorizedAccounts(true)
+                    .setServerClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                    .setAutoSelectEnabled(true)
+                    .build()
+                val res = cm.getCredential(
+                    context,
+                    GetCredentialRequest.Builder().addCredentialOption(opt).build()
+                )
+                val cred = GoogleIdTokenCredential.createFrom(res.credential.data)
+                prefs.edit()
+                    .putString(KEY_ID_TOKEN, cred.idToken)
+                    .putLong(KEY_ID_TOKEN_EXP_SEC, extractJwtExpirySec(cred.idToken))
+                    .apply()
+                cred.idToken
+            }.getOrNull()
+        }
     }
 
     fun isAutoSyncEnabled(context: Context): Boolean =
@@ -131,7 +179,7 @@ object GoogleAuthManager {
                 displayName = googleCred.displayName ?: googleCred.id,
                 photoUrl = googleCred.profilePictureUri?.toString()
             )
-            saveSignedInProfile(activityContext, profile)
+            saveSignedInProfile(activityContext, profile, googleCred.idToken)
             GoogleSignInOutcome.Success(profile)
         } catch (_: GetCredentialCancellationException) {
             GoogleSignInOutcome.Cancelled
@@ -148,6 +196,8 @@ object GoogleAuthManager {
             .remove(KEY_EMAIL)
             .remove(KEY_NAME)
             .remove(KEY_PHOTO)
+            .remove(KEY_ID_TOKEN)
+            .remove(KEY_ID_TOKEN_EXP_SEC)
             .apply()
         runCatching {
             CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())

@@ -1,5 +1,5 @@
 export type DocumentType = 'pdf' | 'md';
-export type DocumentSourceType = 'local' | 'github' | 'drive';
+export type DocumentSourceType = 'local' | 'github' | 'drive' | 'inkflow';
 
 export interface FolderRecord {
   id: string;
@@ -39,20 +39,35 @@ export interface GitHubMetadata {
   remoteModified?: boolean;
 }
 
+export interface InkflowPageMapping {
+  pageId: string;
+  sha256: string;
+  title?: string;
+  modifiedAt: number;
+}
+
+export interface InkflowDocumentMetadata {
+  notebookId: string;
+  inkflowFolderId?: string | null;
+  modifiedAt: number;
+  pages: InkflowPageMapping[];
+}
+
 export interface DocumentMetadata {
   fileSize?: number;
   totalPages?: number;
   author?: string;
   keywords?: string[];
-  sourceFormat?: string; // PDF, DOCX, DOC, RTF, EPUB, IBOOKS, MD, HTML, TXT, IMAGE
+  sourceFormat?: string; // PDF, DOCX, DOC, RTF, EPUB, IBOOKS, MD, HTML, TXT, IMAGE, INKFLOW
   drivePdfRemoteName?: string;
   driveDownloaded?: boolean;
   github?: GitHubMetadata;
+  inkflow?: InkflowDocumentMetadata;
   [key: string]: unknown;
 }
 
 export interface DocumentRecord {
-  id: string; // UUID v4
+  id: string; // UUID v4 or deterministic 'inkflow_<notebookId>'
   type: DocumentType;
   source: DocumentSourceType;
   hash: string; // SHA-256 of file content

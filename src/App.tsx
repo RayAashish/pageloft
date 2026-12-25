@@ -7,6 +7,9 @@ import { useReaderStore } from './stores/reader-store';
 import { useSettingsStore } from './stores/settings-store';
 import { useAnnotationStore } from './stores/annotation-store';
 import { configureNativeStatusBar, registerAndroidBackButton } from './services/native-bridge';
+import { getInMemoryDriveAccessToken } from './services/google-drive-sync';
+import { connectInkflowLiveSocket, syncInkflowToPageLoft } from './services/inkflow-sync-service';
+import { useLibraryStore } from './stores/library-store';
 import { Shrink } from 'lucide-react';
 
 export const App: React.FC = () => {
@@ -29,6 +32,33 @@ export const App: React.FC = () => {
   useEffect(() => {
     loadSettings();
   }, [loadSettings]);
+
+  // Listen to live Inkflow WebSocket deltas whenever signed in on Google
+  useEffect(() => {
+    let disconnect: (() => void) | null = null;
+    const attach = () => {
+      disconnect?.();
+      disconnect = null;
+      const token = getInMemoryDriveAccessToken();
+      if (!token) return;
+      disconnect = connectInkflowLiveSocket(token, () => {
+        const latestToken = getInMemoryDriveAccessToken();
+        if (!latestToken) return;
+        const readerState = useReaderStore.getState();
+        void syncInkflowToPageLoft(latestToken, {
+          activeDocumentId: readerState.activeDocument?.id,
+          onActiveDocumentUpdated: (id) => void readerState.openDocument(id),
+        }).then(() => useLibraryStore.getState().loadDocuments());
+      });
+    };
+
+    attach();
+    window.addEventListener('pageloft-auth-changed', attach);
+    return () => {
+      window.removeEventListener('pageloft-auth-changed', attach);
+      disconnect?.();
+    };
+  }, []);
 
   // Android Native Integration (Status Bar & Hardware Back Button)
   useEffect(() => {

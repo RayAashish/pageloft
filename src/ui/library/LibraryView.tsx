@@ -11,6 +11,7 @@ import {
   Pencil,
   Trash2,
   Home,
+  RefreshCw,
 } from 'lucide-react';
 import { useLibraryStore } from '../../stores/library-store';
 import { useReaderStore } from '../../stores/reader-store';
@@ -20,6 +21,11 @@ import { DocumentCard } from './DocumentCard';
 import { GitHubImportModal } from './GitHubImportModal';
 import { FolderModal, getFolderEmoji } from './FolderModal';
 import { RecentLimitModal } from './RecentLimitModal';
+import { authorizeGoogleDrive, getInMemoryDriveAccessToken } from '../../services/google-drive-sync';
+import {
+  INKFLOW_ROOT_FOLDER_ID,
+  syncInkflowToPageLoft,
+} from '../../services/inkflow-sync-service';
 import { FolderRecord } from '../../types';
 
 export const LibraryView: React.FC = () => {
@@ -35,7 +41,7 @@ export const LibraryView: React.FC = () => {
     updateFolder,
     deleteFolder,
   } = useLibraryStore();
-  const { openDocument } = useReaderStore();
+  const { openDocument, activeDocument } = useReaderStore();
   const { settings, setRecentBooksLimit } = useSettingsStore();
 
   const [isGitHubModalOpen, setIsGitHubModalOpen] = useState(false);
@@ -45,10 +51,37 @@ export const LibraryView: React.FC = () => {
   const [showAllDocuments, setShowAllDocuments] = useState(false);
   const [filterQuery, setFilterQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | 'pdf' | 'converted' | 'md' | 'github'>('all');
+  const [isSyncingInkflow, setIsSyncingInkflow] = useState(false);
+  const [inkflowStatusMsg, setInkflowStatusMsg] = useState<string | null>(null);
 
   useEffect(() => {
     loadDocuments();
   }, [loadDocuments]);
+
+  const handleSyncInkflowFolder = async () => {
+    setIsSyncingInkflow(true);
+    setInkflowStatusMsg('Connecting to Inkflow...');
+    try {
+      let token = getInMemoryDriveAccessToken();
+      if (!token) {
+        const auth = await authorizeGoogleDrive('consent');
+        token = auth.accessToken;
+      }
+      const res = await syncInkflowToPageLoft(token, {
+        onStatus: setInkflowStatusMsg,
+        activeDocumentId: activeDocument?.id,
+        onActiveDocumentUpdated: (id) => void openDocument(id),
+      });
+      await loadDocuments();
+      setInkflowStatusMsg(
+        `Synced ${res.totalNotebooks} Inkflow notebook(s) (${res.updatedNotebooks} updated).`
+      );
+    } catch (err: unknown) {
+      setInkflowStatusMsg(err instanceof Error ? err.message : 'Inkflow sync failed.');
+    } finally {
+      setIsSyncingInkflow(false);
+    }
+  };
 
   const handleOpenSample = async () => {
     try {
@@ -189,10 +222,29 @@ export const LibraryView: React.FC = () => {
             ))}
           </div>
 
-          <span className="text-[11px] text-gray-500 dark:text-zinc-400">
-            Click a folder for topics, subfolders & notes
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {(currentFolderId === INKFLOW_ROOT_FOLDER_ID ||
+              breadcrumbs.some((b) => b.id === INKFLOW_ROOT_FOLDER_ID)) && (
+              <button
+                onClick={() => void handleSyncInkflowFolder()}
+                disabled={isSyncingInkflow}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isSyncingInkflow ? 'animate-spin' : ''}`} />
+                <span>{isSyncingInkflow ? 'Syncing Inkflow...' : 'Pull Latest Inkflow PDFs'}</span>
+              </button>
+            )}
+            <span className="text-[11px] text-gray-500 dark:text-zinc-400">
+              Click a folder for topics, subfolders & notes
+            </span>
+          </div>
         </div>
+
+        {inkflowStatusMsg && (
+          <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/50 text-xs text-blue-800 dark:text-blue-200">
+            {inkflowStatusMsg}
+          </div>
+        )}
 
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
           {/* + New Folder Card */}

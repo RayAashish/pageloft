@@ -194,4 +194,46 @@ object StrokeStorage {
         }
         return result
     }
+
+    /**
+     * Remaps 0-based page map entries using stable Inkflow page IDs when pages are inserted,
+     * deleted, or reordered in Inkflow, preserving all local PageLoft highlights and pen notes.
+     */
+    fun <T> remapPageMap(
+        existing: Map<Int, List<T>>,
+        oldPageIds: List<String>,
+        newPageIds: List<String>
+    ): Map<Int, List<T>> {
+        if (existing.isEmpty() || oldPageIds.isEmpty() || newPageIds.isEmpty()) return existing
+        val newIndexByPageId = newPageIds.withIndex().associate { (idx, id) -> id to idx }
+        val remapped = HashMap<Int, List<T>>()
+        for ((oldIdx, items) in existing) {
+            val pageId = oldPageIds.getOrNull(oldIdx)
+            val targetIdx = if (pageId != null) newIndexByPageId[pageId] ?: oldIdx else oldIdx
+            val clampedIdx = targetIdx.coerceIn(0, (newPageIds.size - 1).coerceAtLeast(0))
+            val prev = remapped[clampedIdx]
+            remapped[clampedIdx] = if (prev != null) prev + items else items
+        }
+        return remapped
+    }
+
+    fun remapPageIndices(
+        existing: Map<Int, List<Stroke>>,
+        oldPageIds: List<String>,
+        newPageIds: List<String>
+    ): Map<Int, List<Stroke>> = remapPageMap(existing, oldPageIds, newPageIds)
+
+    suspend fun remapStrokesByPageIds(
+        context: Context,
+        documentId: String,
+        oldPageIds: List<String>,
+        newPageIds: List<String>
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (oldPageIds == newPageIds) return@withContext false
+        val existing = loadStrokesSync(context, documentId)
+        if (existing.isEmpty()) return@withContext false
+        val remapped = remapPageIndices(existing, oldPageIds, newPageIds)
+        saveStrokesSync(context, documentId, remapped)
+        true
+    }
 }

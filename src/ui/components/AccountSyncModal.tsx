@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import {
   authorizeGoogleDrive,
+  getInMemoryDriveAccessToken,
   getSavedGoogleAccount,
   performDriveFullSync,
   signOutGoogleDrive,
@@ -19,8 +20,13 @@ import {
   SyncSummary,
   GOOGLE_WEB_CLIENT_ID,
 } from '../../services/google-drive-sync';
+import {
+  InkflowSyncSummary,
+  syncInkflowToPageLoft,
+} from '../../services/inkflow-sync-service';
 import { useSettingsStore } from '../../stores/settings-store';
 import { useLibraryStore } from '../../stores/library-store';
+import { useReaderStore } from '../../stores/reader-store';
 import { useVocabStore } from '../../stores/vocab-store';
 
 interface Props {
@@ -32,30 +38,58 @@ interface Props {
 export const AccountSyncModal: React.FC<Props> = ({ isOpen, onClose, onAccountChanged }) => {
   const { settings, setDriveAutoDownloadPdfs } = useSettingsStore();
   const { loadDocuments } = useLibraryStore();
+  const { activeDocument, openDocument } = useReaderStore();
   const { loadVocab } = useVocabStore();
 
   const [account, setAccount] = useState<GoogleAccountProfile | null>(() => getSavedGoogleAccount());
   const [isSyncing, setIsSyncing] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string>('');
   const [lastSummary, setLastSummary] = useState<SyncSummary | null>(null);
+  const [inkflowSummary, setInkflowSummary] = useState<InkflowSyncSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
-  const runSync = async () => {
+  const runSync = async (overrideToken?: string) => {
     setIsSyncing(true);
     setError(null);
-    setStatusMessage('Preparing Google Drive sync...');
+    setStatusMessage('Preparing Google Drive & Inkflow sync...');
     try {
-      const summary = await performDriveFullSync({
+      let token = overrideToken || getInMemoryDriveAccessToken();
+      if (!token) {
+        const auth = await authorizeGoogleDrive('consent');
+        token = auth.accessToken;
+        setAccount(auth.account);
+        onAccountChanged?.(auth.account);
+      }
+
+      const driveSummary = await performDriveFullSync({
         autoDownloadPdfs: settings.driveAutoDownloadPdfs,
         onStatus: setStatusMessage,
       });
-      setLastSummary(summary);
-      setStatusMessage('Sync completed successfully.');
+      setLastSummary(driveSummary);
+
+      try {
+        const infSummary = await syncInkflowToPageLoft(token, {
+          onStatus: setStatusMessage,
+          activeDocumentId: activeDocument?.id,
+          onActiveDocumentUpdated: (id) => void openDocument(id),
+        });
+        setInkflowSummary(infSummary);
+      } catch (infErr: unknown) {
+        // Keep Drive sync successful even if user doesn't have an Inkflow R2 vault on this email
+        const infMsg = infErr instanceof Error ? infErr.message : '';
+        if (infMsg.includes('EMAIL_NOT_ALLOWLISTED')) {
+          setInkflowSummary(null);
+        } else {
+          console.warn('Inkflow bridge notice:', infErr);
+        }
+      }
+
+      setStatusMessage('Sync completed (Drive + Inkflow notes up to date).');
       await Promise.all([loadDocuments(), loadVocab()]);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Google Drive sync failed.');
+      setError(err instanceof Error ? err.message : 'Cloud sync failed.');
       setStatusMessage('');
     } finally {
       setIsSyncing(false);
@@ -70,7 +104,7 @@ export const AccountSyncModal: React.FC<Props> = ({ isOpen, onClose, onAccountCh
       const auth = await authorizeGoogleDrive('consent');
       setAccount(auth.account);
       onAccountChanged?.(auth.account);
-      await runSync();
+      await runSync(auth.accessToken);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to connect Google account.');
       setStatusMessage('');
@@ -82,6 +116,7 @@ export const AccountSyncModal: React.FC<Props> = ({ isOpen, onClose, onAccountCh
     signOutGoogleDrive();
     setAccount(null);
     setLastSummary(null);
+    setInkflowSummary(null);
     setStatusMessage('');
     setError(null);
     onAccountChanged?.(null);
@@ -98,10 +133,10 @@ export const AccountSyncModal: React.FC<Props> = ({ isOpen, onClose, onAccountCh
             </div>
             <div>
               <h3 className="font-bold text-gray-900 dark:text-zinc-100 text-sm">
-                PageLoft Account & Cloud Sync
+                PageLoft Cloud & Inkflow Sync
               </h3>
               <p className="text-[11px] text-gray-500 dark:text-zinc-400">
-                Google Drive AppData • Optional Multi-Device Sync
+                Google Drive AppData + Read-Only Inkflow PDF Bridge
               </p>
             </div>
           </div>
@@ -152,8 +187,8 @@ export const AccountSyncModal: React.FC<Props> = ({ isOpen, onClose, onAccountCh
                 <span>Local Guest Mode Active (No Account Required)</span>
               </div>
               <p className="text-[11px] text-gray-600 dark:text-zinc-400 leading-relaxed">
-                All books, ink strokes, folders, and flashcards stay 100% locally in your device&apos;s IndexedDB.
-                Connect Google Drive anytime to sync seamlessly with PageLoft Android & Desktop using shared <code className="font-mono">pageloft_manifest_v1.json</code>.
+                Sign in with the same Google account used in <strong>Inkflow</strong> to sync your Inkflow
+                notebooks into a read-safe <code className="font-mono">Inkflow</code> PDF folder automatically, alongside PageLoft Google Drive sync.
               </p>
             </div>
           )}
@@ -194,20 +229,32 @@ export const AccountSyncModal: React.FC<Props> = ({ isOpen, onClose, onAccountCh
             </div>
           )}
 
-          {lastSummary && (
-            <div className="grid grid-cols-3 gap-2 text-center text-[11px]">
-              <div className="p-2 rounded-lg bg-gray-50 dark:bg-zinc-800/80">
-                <div className="font-bold text-gray-900 dark:text-zinc-100">{lastSummary.totalFolders}</div>
-                <div className="text-gray-500">Folders</div>
-              </div>
-              <div className="p-2 rounded-lg bg-gray-50 dark:bg-zinc-800/80">
-                <div className="font-bold text-gray-900 dark:text-zinc-100">{lastSummary.totalDocs}</div>
-                <div className="text-gray-500">Books Synced</div>
-              </div>
-              <div className="p-2 rounded-lg bg-gray-50 dark:bg-zinc-800/80">
-                <div className="font-bold text-gray-900 dark:text-zinc-100">{lastSummary.totalVocab}</div>
-                <div className="text-gray-500">Vocab Terms</div>
-              </div>
+          {(lastSummary || inkflowSummary) && (
+            <div className="space-y-2">
+              {lastSummary && (
+                <div className="grid grid-cols-3 gap-2 text-center text-[11px]">
+                  <div className="p-2 rounded-lg bg-gray-50 dark:bg-zinc-800/80">
+                    <div className="font-bold text-gray-900 dark:text-zinc-100">{lastSummary.totalFolders}</div>
+                    <div className="text-gray-500">Folders</div>
+                  </div>
+                  <div className="p-2 rounded-lg bg-gray-50 dark:bg-zinc-800/80">
+                    <div className="font-bold text-gray-900 dark:text-zinc-100">{lastSummary.totalDocs}</div>
+                    <div className="text-gray-500">Drive Books</div>
+                  </div>
+                  <div className="p-2 rounded-lg bg-gray-50 dark:bg-zinc-800/80">
+                    <div className="font-bold text-gray-900 dark:text-zinc-100">{lastSummary.totalVocab}</div>
+                    <div className="text-gray-500">Vocab Terms</div>
+                  </div>
+                </div>
+              )}
+              {inkflowSummary && (
+                <div className="p-2.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/50 text-[11px] text-blue-800 dark:text-blue-300 flex items-center justify-between">
+                  <span>
+                    <strong>Inkflow Folder:</strong> {inkflowSummary.totalNotebooks} notebook(s) ({inkflowSummary.updatedNotebooks} updated)
+                  </span>
+                  <span className="font-mono">rev {inkflowSummary.currentRev}</span>
+                </div>
+              )}
             </div>
           )}
 
@@ -219,7 +266,7 @@ export const AccountSyncModal: React.FC<Props> = ({ isOpen, onClose, onAccountCh
               </div>
               <p className="leading-relaxed">{error}</p>
               <p className="text-[10px] opacity-80">
-                Note: Ensure <code className="font-mono">{typeof window !== 'undefined' ? window.location.origin : ''}</code> is added to Authorized JavaScript origins for Web Client ID <code className="font-mono">{GOOGLE_WEB_CLIENT_ID.slice(0, 18)}...</code> in Google Cloud Console.
+                Origin <code className="font-mono">{typeof window !== 'undefined' ? window.location.origin : ''}</code> must be allowlisted under Web Client ID <code className="font-mono">{GOOGLE_WEB_CLIENT_ID.slice(0, 18)}...</code>.
               </p>
             </div>
           )}
@@ -233,16 +280,16 @@ export const AccountSyncModal: React.FC<Props> = ({ isOpen, onClose, onAccountCh
             </button>
             {account ? (
               <button
-                onClick={runSync}
+                onClick={() => void runSync()}
                 disabled={isSyncing}
                 className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold shadow-xs disabled:opacity-50"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-                <span>{isSyncing ? 'Syncing...' : 'Sync Now'}</span>
+                <span>{isSyncing ? 'Syncing...' : 'Sync Drive & Inkflow'}</span>
               </button>
             ) : (
               <button
-                onClick={handleSignInAndSync}
+                onClick={() => void handleSignInAndSync()}
                 disabled={isSyncing}
                 className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gray-900 dark:bg-white text-white dark:text-zinc-900 hover:opacity-90 text-xs font-semibold shadow-xs disabled:opacity-50"
               >

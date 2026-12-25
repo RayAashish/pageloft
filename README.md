@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-v4.0.0-emerald?style=for-the-badge" alt="Version" />
+  <img src="https://img.shields.io/badge/Version-v4.1.0-emerald?style=for-the-badge" alt="Version" />
   <img src="https://img.shields.io/badge/Web-React%20%2B%20Vite%20%2B%20Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white" alt="Web Vercel" />
   <img src="https://img.shields.io/badge/Desktop-Tauri%202.0%20Ready-FFC131?style=for-the-badge&logo=tauri&logoColor=black" alt="Tauri Ready" />
   <img src="https://img.shields.io/badge/Android-Kotlin%20%2B%20Compose-7F52FF?style=for-the-badge&logo=android&logoColor=white" alt="Android" />
@@ -17,12 +17,12 @@
     <img src="https://img.shields.io/badge/Launch-Web%20App%20(Vercel)-0070F3?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Launch Web App" />
   </a>
   &nbsp;&nbsp;
-  <a href="https://github.com/RayAashish/pageloft/releases/download/pageloft-v4.0/PageLoft.apk">
-    <img src="https://img.shields.io/badge/Download-PageLoft.apk%20(v4.0.0)-25D366?style=for-the-badge&logo=android&logoColor=white" alt="Download PageLoft.apk" />
+  <a href="https://github.com/RayAashish/pageloft/releases/download/pageloft-v4.1/PageLoft.apk">
+    <img src="https://img.shields.io/badge/Download-PageLoft.apk%20(v4.1.0)-25D366?style=for-the-badge&logo=android&logoColor=white" alt="Download PageLoft.apk" />
   </a>
   &nbsp;&nbsp;
-  <a href="https://github.com/RayAashish/pageloft/releases/tag/pageloft-v4.0">
-    <img src="https://img.shields.io/badge/Release-pageloft--v4.0-1F2937?style=for-the-badge&logo=github&logoColor=white" alt="Release Notes" />
+  <a href="https://github.com/RayAashish/pageloft/releases/tag/pageloft-v4.1">
+    <img src="https://img.shields.io/badge/Release-pageloft--v4.1-1F2937?style=for-the-badge&logo=github&logoColor=white" alt="Release Notes" />
   </a>
 </p>
 
@@ -36,7 +36,12 @@ It seamlessly adapts from **5" phones up to 14.6" ultra tablets & desktop monito
 
 ---
 
-## Key Features (v4.0.0 — Web + Tauri-Ready + Android)
+## Key Features (v4.1.0 — Web + Tauri-Ready + Android + Inkflow Bridge)
+
+* **Read-Only Inkflow Cloud Sync Bridge (`inkflow-sync-service.ts`, `InkflowSyncEngine.kt`):**
+  * Automatically pulls notebooks from **[Inkflow](https://github.com/RayAashish/inkflow)** (`meta/library.json`, `.inkpage` v1–v4 streams, images/PDF assets) into a dedicated **`Inkflow`** Study Folder inside PageLoft (preserving Inkflow subfolders) whenever signed in with the same Google account.
+  * Converts updated pages incrementally into searchable PDFs while protecting upstream Inkflow notes cleanly via Worker-enforced `READ_ONLY_AUDIENCES` guardrails (`403` on `PUT`/`DELETE`).
+  * Automatically remaps existing PageLoft highlights and pen notes (`remapPageMap` / `computeAnnotationPageRemap`) by `inkflowPageId` whenever pages are inserted or reordered in Inkflow.
 
 * **Web App + Tauri-Ready Shared Core (`vite.config.ts`, `src/services/platform-bridge.ts`, `desktop/tauri.conf.example.json`):**
   * Zero hard Node/Vercel runtime coupling in `src/`: client-side translation proxy cleanly falls back to direct client neural translation (`translate.googleapis.com`) when running offline or inside a Tauri desktop shell.
@@ -75,8 +80,9 @@ graph TD
         Store["Dexie IndexedDB v2 + Zustand\n• Folders · Docs · Ink · SRS Vocab"]
     end
 
-    subgraph Serverless["Optional Vercel /api Serverless"]
+    subgraph Serverless["Optional Vercel /api & Inkflow Bridge"]
         Api["/api/translate & /api/explain\n(With client-side fallback for Tauri)"]
+        InkflowR2["Inkflow Cloudflare Worker (Read-Only)\n• .inkpage v1-v4 + Assets -> PDF\n• Auto Page-ID Highlight Remapping"]
     end
 
     Web --> Bridge --> Store
@@ -85,6 +91,8 @@ graph TD
     PdfExport --> Bridge
     DriveWeb <-->|"Drive appDataFolder"| Android
     SharedWeb --> Api
+    SharedWeb -.->|"Same Google Account (GET only)"| InkflowR2
+    Android -.->|"Same Google Account (GET only)"| InkflowR2
 ```
 
 ---

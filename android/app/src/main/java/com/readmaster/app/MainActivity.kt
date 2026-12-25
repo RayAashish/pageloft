@@ -28,6 +28,8 @@ import com.readmaster.app.data.sync.DriveAuthOutcome
 import com.readmaster.app.data.sync.DriveSyncEngine
 import com.readmaster.app.data.sync.GoogleAccountProfile
 import com.readmaster.app.data.sync.GoogleAuthManager
+import com.readmaster.app.data.sync.InkflowSyncEngine
+import com.readmaster.app.data.sync.InkflowUnauthorizedException
 import com.readmaster.app.speech.TtsManager
 import com.readmaster.app.ui.library.LibraryScreen
 import com.readmaster.app.ui.reader.ReaderScreen
@@ -177,8 +179,29 @@ fun ReadMasterApp(
                     accessToken = token,
                     onStatus = { status -> syncStatusText = status }
                 )
+
+                var inkflowText = ""
+                val freshIdToken = GoogleAuthManager.getFreshIdToken(context)
+                if (!freshIdToken.isNullOrBlank()) {
+                    try {
+                        val inf = InkflowSyncEngine.syncInkflowToPageLoft(
+                            context = context,
+                            database = database,
+                            idToken = freshIdToken,
+                            onStatus = { status -> syncStatusText = status }
+                        )
+                        if (inf.totalNotebooks > 0) {
+                            inkflowText = " • Inkflow: ${inf.totalNotebooks} PDF(s)"
+                        }
+                    } catch (_: InkflowUnauthorizedException) {
+                        // Ignore cleanly if user email is not allowlisted in Inkflow Worker
+                    } catch (infErr: Exception) {
+                        syncStatusText = "Drive OK; Inkflow: ${infErr.localizedMessage ?: "sync skipped"}"
+                    }
+                }
+
                 lastSyncTimeMs = summary.timestampMs
-                syncStatusText = "Synced ${summary.totalDocs} books, ${summary.totalFolders} folders & ${summary.syncedNotes} note updates"
+                syncStatusText = "Synced ${summary.totalDocs} books, ${summary.totalFolders} folders$inkflowText"
                 isSyncing = false
             }
         } catch (e: Exception) {

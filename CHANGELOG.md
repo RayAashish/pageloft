@@ -2,6 +2,16 @@
 
 All notable releases and architectural milestones for **PageLoft** are documented in this file.
 
+## [4.1.0] - 2026-12-25 (`pageloft-v4.1` Cross-Platform Inkflow Sync Release)
+
+### Added
+- **Inkflow -> PageLoft Live Read-Only Bridge (`inkflow-sync-service.ts`, `InkflowSyncEngine.kt`):**
+  - Connects PageLoft (Android, Web, and Tauri-ready Desktop) with `RayAashish/inkflow` via Inkflow's Cloudflare R2 Worker (`https://inkflow-sync.inkflow-sync-worker.workers.dev`) using the same Google account.
+  - Creates a dedicated **`Inkflow`** Study Folder mirroring Inkflow subfolders and incrementally converts `.inkpage` (v1–v4) streams, templates, images, and typed boxes into multi-page PDFs cached per page hash.
+  - Enforces strict read-only access on Cloudflare (`READ_ONLY_AUDIENCES` returns `403 READ_ONLY_BRIDGE_CLIENT` on `PUT`/`DELETE`) so PageLoft highlights and stylus writing never mutate original Inkflow notes.
+  - Remaps PageLoft highlights, comments, and `.ink` strokes automatically by `inkflowPageId` whenever new or continuation pages are added or reordered inside Inkflow.
+  - Streams live Durable Object WebSocket deltas on PageLoft Web so edits made on a tablet appear cleanly within seconds.
+
 ## [4.0.0-web] - 2026-12-23 (Web & Tauri-Ready Release)
 
 ### Added
