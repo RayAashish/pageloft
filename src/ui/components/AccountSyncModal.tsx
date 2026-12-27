@@ -28,6 +28,7 @@ import { useSettingsStore } from '../../stores/settings-store';
 import { useLibraryStore } from '../../stores/library-store';
 import { useReaderStore } from '../../stores/reader-store';
 import { useVocabStore } from '../../stores/vocab-store';
+import { isTauriRuntime } from '../../services/platform-bridge';
 
 interface Props {
   isOpen: boolean;
@@ -267,7 +268,14 @@ export const AccountSyncModal: React.FC<Props> = ({ isOpen, onClose, onAccountCh
               <p className="leading-relaxed">{error}</p>
               <p className="text-[10px] opacity-80">
                 Origin <code className="font-mono">{typeof window !== 'undefined' ? window.location.origin : ''}</code> must be allowlisted under Web Client ID <code className="font-mono">{GOOGLE_WEB_CLIENT_ID.slice(0, 18)}...</code>.
+                {isTauriRuntime() && ' On Desktop builds, Google OAuth popups require a Desktop/loopback redirect URI in Google Cloud Console; local reading and export work fully offline.'}
               </p>
+            </div>
+          )}
+
+          {isTauriRuntime() && !account && !error && (
+            <div className="p-2.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed">
+              <strong>Desktop Edition:</strong> Local reading, PDF conversion, stylus ink, highlights, exports, and EN → HI/NE lookup work natively offline. Google OAuth web popups require a Desktop/loopback client allowlist on <code className="font-mono">tauri://localhost</code>; use <code className="font-mono">pageloft-bay.vercel.app</code> if cloud sync is blocked.
             </div>
           )}
 

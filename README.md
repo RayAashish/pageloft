@@ -5,9 +5,9 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-v4.2.0-emerald?style=for-the-badge" alt="Version" />
+  <img src="https://img.shields.io/badge/Version-v4.2.1-emerald?style=for-the-badge" alt="Version" />
   <img src="https://img.shields.io/badge/Web-React%20%2B%20Vite%20%2B%20Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white" alt="Web Vercel" />
-  <img src="https://img.shields.io/badge/Desktop-Tauri%202.0%20Ready-FFC131?style=for-the-badge&logo=tauri&logoColor=black" alt="Tauri Ready" />
+  <img src="https://img.shields.io/badge/Desktop-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-FFC131?style=for-the-badge&logo=tauri&logoColor=black" alt="Tauri Desktop" />
   <img src="https://img.shields.io/badge/Android-Kotlin%20%2B%20Compose-7F52FF?style=for-the-badge&logo=android&logoColor=white" alt="Android" />
   <img src="https://img.shields.io/badge/License-MIT-amber?style=for-the-badge" alt="License" />
 </p>
@@ -15,6 +15,10 @@
 <p align="center">
   <a href="https://pageloft-bay.vercel.app">
     <img src="https://img.shields.io/badge/Launch-Web%20App%20(Vercel)-0070F3?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Launch Web App" />
+  </a>
+  &nbsp;&nbsp;
+  <a href="https://github.com/RayAashish/pageloft/releases/tag/pageloft-desktop-v4.2.1">
+    <img src="https://img.shields.io/badge/Download-Desktop%20(Mac%20%C2%B7%20Win%20%C2%B7%20Linux)-7C3AED?style=for-the-badge&logo=tauri&logoColor=white" alt="Download Desktop" />
   </a>
   &nbsp;&nbsp;
   <a href="https://github.com/RayAashish/pageloft/releases/download/pageloft-v4.2/PageLoft.apk">
@@ -106,10 +110,14 @@ graph TD
 
 ```text
 pageloft/
-├── .github/workflows/pageloft-ci-cd.yml   # Web Vitest/Vite build + Android JVM tests & Release CI/CD
-├── vercel.json / .vercelignore            # Vercel Web + /api serverless config (excludes native android/)
+├── .github/workflows/
+│   ├── pageloft-ci-cd.yml                 # Web Vitest/Vite build + Android JVM tests & Release CI/CD
+│   └── pageloft-desktop-release.yml       # macOS (arm64/x64), Windows (x64) & Linux (x64) Tauri CI/CD
+├── docs/DESKTOP.md                        # Desktop install, Gatekeeper/SmartScreen & build guide
+├── vercel.json / .vercelignore            # Vercel Web + /api serverless config (excludes native builds)
 ├── vite.config.ts                         # Tauri + Vercel compatible Vite & Vitest config
-├── desktop/tauri.conf.example.json        # Ready-to-use Tauri 2.0 desktop wrapper config
+├── src-tauri/                             # Tauri v2 desktop wrapper (Rust, capabilities, icons, config)
+├── desktop/tauri.conf.example.json        # Legacy starter Tauri config reference
 ├── server/ & api/                         # Express/Vercel serverless translation & AI explanation API
 ├── src/                                   # Cross-platform React + TypeScript application
 │   ├── reader-core/
@@ -145,15 +153,14 @@ Live production deployment: **[https://pageloft-bay.vercel.app](https://pageloft
 
 > **Google Drive & Inkflow Web OAuth Setup:** Browser Sign-In uses Web Client ID `505127151715-r381go9r38tffcvou96kfb33haqbvstr.apps.googleusercontent.com` configured for `https://pageloft-bay.vercel.app` and `http://localhost:5180` inside the shared PageLoft Google Cloud project (`505127151715`). Local Guest Mode works immediately without login.
 
-### 2. Packaging Desktop App with Tauri (macOS / Windows / Linux)
-The frontend in `src/` and build output in `dist/` are already Tauri 2.0 compatible (`vite.config.ts` uses `envPrefix: ['VITE_', 'TAURI_']`, `strictPort: true`, and `src/services/platform-bridge.ts` handles desktop WebView runtime + file save/external links):
+### 2. Native Desktop App — macOS (Apple Silicon & Intel), Windows & Linux (`src-tauri/`)
+Full install, unsigned-app first-launch instructions, architecture, and build docs live in **[`docs/DESKTOP.md`](docs/DESKTOP.md)**.
 ```bash
-npm install -D @tauri-apps/cli
-npx tauri init --app-name PageLoft --frontend-dist ../dist --dev-url http://localhost:5180
-# Optionally apply settings from desktop/tauri.conf.example.json
-npx tauri dev     # Live desktop window backed by Vite dev server
-npx tauri build   # Native .dmg / .msi / .AppImage installer
+npm run desktop:dev                 # Live Tauri desktop window backed by Vite (:5180)
+npm run desktop:build:mac-arm64     # Build Apple Silicon macOS .dmg / .app (M1–M4)
+npm run desktop:build               # Build native installer for current OS (.dmg / .msi / .exe / .AppImage / .deb)
 ```
+Prebuilt installers for **macOS (Apple Silicon & Intel)**, **Windows (`.exe` / `.msi`)**, and **Linux (`.AppImage` / `.deb`)** publish automatically via `.github/workflows/pageloft-desktop-release.yml` on **[`pageloft-desktop-v4.2.1`](https://github.com/RayAashish/pageloft/releases/tag/pageloft-desktop-v4.2.1)**.
 
 ### 3. Android Native App (`android/`)
 ```bash

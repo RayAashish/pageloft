@@ -1,7 +1,7 @@
 {
   "name": "pageloft",
   "private": true,
-  "version": "4.1.0",
+  "version": "4.2.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -14,7 +14,11 @@
     "test:watch": "vitest",
     "android:sync": "npm run build && npx cap sync android",
     "android:build": "npm run android:sync && cd android && ./gradlew assembleDebug",
-    "android:open": "npx cap open android"
+    "android:open": "npx cap open android",
+    "desktop:dev": "tauri dev",
+    "desktop:build": "tauri build",
+    "desktop:build:mac-arm64": "tauri build --target aarch64-apple-darwin",
+    "desktop:icon": "tauri icon src-tauri/app-icon.png"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.0",
@@ -23,6 +27,10 @@
     "@capacitor/core": "^8.6.0",
     "@capacitor/screen-orientation": "^8.0.2",
     "@capacitor/status-bar": "^8.0.4",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-fs": "^2.8.0",
+    "@tauri-apps/plugin-opener": "^2.7.3",
     "clsx": "^2.1.1",
     "cors": "^2.8.6",
     "dexie": "^4.0.10",
@@ -44,6 +52,7 @@
     "zustand": "^4.5.5"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.0.1",
     "@types/cors": "^2.8.19",

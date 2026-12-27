@@ -1,6 +1,7 @@
 # Exclude Android native project, desktop template, caches & artifacts from Vercel web bundle
 android/
 desktop/
+src-tauri/
 sample-docs/
 node_modules/
 dist/

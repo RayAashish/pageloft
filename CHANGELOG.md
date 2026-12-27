@@ -2,6 +2,20 @@
 
 All notable releases and architectural milestones for **PageLoft** are documented in this file.
 
+## [4.2.1] - 2026-12-27 (`pageloft-desktop-v4.2.1` Desktop Release & PWA Cache Fix)
+
+### Added
+- **Native Cross-Platform Desktop App (`src-tauri/`, `docs/DESKTOP.md`):**
+  - Packaged PageLoft with **Tauri v2** for **macOS Apple Silicon (`aarch64`)**, **macOS Intel (`x86_64`)**, **Windows (`x64` `.msi` & NSIS `.exe`)**, and **Linux (`x64` `.AppImage` & `.deb`)**.
+  - Added `src/services/tauri-host-init.ts` lazily wiring native OS Save dialogs (`@tauri-apps/plugin-dialog` + `@tauri-apps/plugin-fs`), external hyperlink opening (`@tauri-apps/plugin-opener`), and window titles (`@tauri-apps/api/window`) with least-privilege `src-tauri/capabilities/default.json`.
+  - Generated crisp PageLoft desktop icon set (`icon.icns`, `icon.ico`, PNG matrix) from `src-tauri/app-icon.png` (4x supersampled Coral Book emblem).
+  - Added automated GitHub Actions multi-platform desktop release workflow (`.github/workflows/pageloft-desktop-release.yml`) producing installers and `SHA256SUMS.txt`.
+  - Skipped Service Worker registration inside desktop runtimes and added a clear offline/OAuth notice in `AccountSyncModal.tsx`.
+
+### Fixed
+- **Stale PWA Cache Causing Brave `Error 401: invalid_client / no registered origin` (`public/sw.js`, `src/main.tsx`, `vercel.json`):**
+  - Replaced cache-first `readmaster-v1` with network-first `pageloft-v4.2.1` (`no-store` on HTML/`sw.js`, automatic cache eviction & controller reload), skipped cross-origin requests, and excluded `/assets/` from Vercel's SPA rewrite so stale hashed assets return `404` instead of `text/html`.
+
 ## [4.2.0] - 2026-12-25 (`pageloft-v4.2` Razor-Sharp Vector & Hi-DPI Zoom Release)
 
 ### Fixed & Improved

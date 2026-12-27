@@ -46,6 +46,16 @@ gen/
 **/*.aab
 *.dex
 *.class
+src-tauri/target/
+src-tauri/gen/schemas/
+*.dmg
+*.AppImage
+*.deb
+*.msi
+**/*.dmg
+**/*.AppImage
+**/*.deb
+**/*.msi
 
 # Logs & Dumps
 logs/
