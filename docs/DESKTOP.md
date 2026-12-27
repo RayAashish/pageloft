@@ -2,14 +2,14 @@
 
 Native desktop editions of **PageLoft** built with **Tauri v2**, sharing the exact React + TypeScript + Dexie IndexedDB + `pdf-lib` / `pdfjs-dist` engine as the Web app (`https://pageloft-bay.vercel.app`) with native OS Save dialogs, external URL launching, and window title integration.
 
-## Downloads (`pageloft-desktop-v4.2.1`)
+## Downloads (`pageloft-desktop-v4.2.2`)
 
 | Platform | Architecture | Installer Format | Release Asset |
 | :--- | :--- | :--- | :--- |
-| **macOS (Apple Silicon)** | M1 / M2 / M3 / M4 (`aarch64`) | `.dmg` | `PageLoft_4.2.1_aarch64.dmg` |
-| **macOS (Intel)** | x86_64 | `.dmg` | `PageLoft_4.2.1_x64.dmg` |
-| **Windows** | 64-bit (`x64`) | NSIS Setup `.exe` & `.msi` | `PageLoft_4.2.1_x64-setup.exe` / `PageLoft_4.2.1_x64_en-US.msi` |
-| **Linux** | 64-bit (`amd64` / `x64`) | `.AppImage` & `.deb` | `PageLoft_4.2.1_amd64.AppImage` / `PageLoft_4.2.1_amd64.deb` |
+| **macOS (Apple Silicon)** | M1 / M2 / M3 / M4 (`aarch64`) | `.dmg` | `PageLoft_4.2.2_aarch64.dmg` |
+| **macOS (Intel)** | x86_64 | `.dmg` | `PageLoft_4.2.2_x64.dmg` |
+| **Windows** | 64-bit (`x64`) | NSIS Setup `.exe` & `.msi` | `PageLoft_4.2.2_x64-setup.exe` / `PageLoft_4.2.2_x64_en-US.msi` |
+| **Linux** | 64-bit (`amd64` / `x64`) | `.AppImage` & `.deb` | `PageLoft_4.2.2_amd64.AppImage` / `PageLoft_4.2.2_amd64.deb` |
 
 > Check `SHA256SUMS.txt` on the GitHub Release page to verify installer integrity before installing.
 
@@ -47,7 +47,7 @@ graph LR
 
 * **Least-Privilege Capabilities (`src-tauri/capabilities/default.json`):** Grants only `core:default`, `core:window:allow-set-title`, `dialog:allow-save`, `dialog:allow-open`, `fs:allow-write-file`, and `opener:allow-open-url`.
 * **Zero Web Overhead:** `initializeTauriHostAdapter()` dynamically imports Tauri plugins strictly when `isTauriRuntime()` is true, and PWA Service Worker registration is skipped inside the desktop shell.
-* **Offline-First & Google Sync Note:** Local PDF reading, universal File-to-PDF conversion (`.md`, `.docx`, `.doc`, `.rtf`, `.epub`, `.ibooks`, `.html`, `.txt`, images), vector stylus ink, highlights, annotated PDF exports, tri-mode themes, daily rotating logos, and EN → HI/NE dictionary lookup work immediately offline. Google OAuth web popups require an allowlisted Desktop/loopback redirect URI in Google Cloud Console because `tauri://localhost` is not accepted as an `http(s)` JS origin; use **`https://pageloft-bay.vercel.app`** if you need Google Drive / Inkflow cloud sync without configuring a Desktop OAuth client.
+* **Offline-First & Native Desktop Google OAuth 2.0 + PKCE:** Local PDF reading, universal File-to-PDF conversion (`.md`, `.docx`, `.doc`, `.rtf`, `.epub`, `.ibooks`, `.html`, `.txt`, images), vector stylus ink, highlights, annotated PDF exports, tri-mode themes, daily rotating logos, and EN → HI/NE dictionary lookup work immediately offline. Clicking **Sign in with Google** uses **RFC 8252 loopback OAuth 2.0 + PKCE** (`http://127.0.0.1:<port>/oauth/callback`) in your default browser with server-side secret exchange (`/api/oauth/desktop-exchange` on Vercel, zero client secrets embedded in Git or the desktop binary) to sync both **Google Drive `appDataFolder`** and **read-only Inkflow notes**.
 
 ## Local Development & Building from Source
 

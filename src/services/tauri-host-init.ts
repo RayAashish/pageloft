@@ -1,4 +1,30 @@
-import { isTauriRuntime, registerTauriHostAdapter } from './platform-bridge';
+import { getApiUrl } from './api-config';
+import {
+  DesktopOAuthRequest,
+  DesktopOAuthResult,
+  isTauriRuntime,
+  registerTauriHostAdapter,
+} from './platform-bridge';
+
+function bytesToBase64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function randomBase64Url(byteLen: number): string {
+  const buf = new Uint8Array(byteLen);
+  crypto.getRandomValues(buf);
+  return bytesToBase64Url(buf);
+}
+
+async function sha256Base64Url(input: string): Promise<string> {
+  const encoded = new TextEncoder().encode(input);
+  const digest = await crypto.subtle.digest('SHA-256', encoded);
+  return bytesToBase64Url(new Uint8Array(digest));
+}
 
 function buildFilters(defaultFilename: string, mimeType: string) {
   const ext = defaultFilename.split('.').pop()?.toLowerCase();
@@ -19,7 +45,7 @@ function buildFilters(defaultFilename: string, mimeType: string) {
 
 /**
  * Lazily wires native Tauri v2 dialogs, filesystem saves, OS external links,
- * and window title updates strictly inside the Desktop shell.
+ * window titles, and RFC 8252 loopback Google OAuth 2.0 + PKCE inside Desktop.
  */
 export function initializeTauriHostAdapter(): void {
   if (!isTauriRuntime()) return;
@@ -63,6 +89,60 @@ export function initializeTauriHostAdapter(): void {
       } catch {
         // Non-fatal
       }
+    },
+
+    async authorizeGoogleDesktop(opts: DesktopOAuthRequest): Promise<DesktopOAuthResult> {
+      const [{ invoke }, { openUrl }] = await Promise.all([
+        import('@tauri-apps/api/core'),
+        import('@tauri-apps/plugin-opener'),
+      ]);
+
+      const codeVerifier = randomBase64Url(48);
+      const codeChallenge = await sha256Base64Url(codeVerifier);
+      const state = randomBase64Url(24);
+
+      const loopback = await invoke<{ port: number; redirectUri: string }>('begin_desktop_oauth_loopback');
+      const authParams = new URLSearchParams({
+        client_id: opts.clientId,
+        redirect_uri: loopback.redirectUri,
+        response_type: 'code',
+        scope: opts.scopes,
+        code_challenge: codeChallenge,
+        code_challenge_method: 'S256',
+        state,
+        access_type: 'online',
+        prompt: opts.prompt || 'select_account',
+      });
+
+      await openUrl(`https://accounts.google.com/o/oauth2/v2/auth?${authParams.toString()}`);
+
+      const callback = await invoke<{ code: string; state: string }>('wait_desktop_oauth_callback', {
+        expectedState: state,
+      });
+
+      const exchangeRes = await fetch(getApiUrl('/api/oauth/desktop-exchange'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: callback.code,
+          codeVerifier,
+          redirectUri: loopback.redirectUri,
+        }),
+      });
+
+      const exchangeData = (await exchangeRes.json().catch(() => ({}))) as {
+        access_token?: string;
+        expires_in?: number;
+        error?: string;
+      };
+      if (!exchangeRes.ok || !exchangeData.access_token) {
+        throw new Error(exchangeData.error || `Desktop OAuth token exchange failed (${exchangeRes.status}).`);
+      }
+
+      return {
+        accessToken: exchangeData.access_token,
+        expiresIn: exchangeData.expires_in ?? 3600,
+      };
     },
   });
 }

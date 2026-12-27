@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-v4.2.1-emerald?style=for-the-badge" alt="Version" />
+  <img src="https://img.shields.io/badge/Version-v4.2.2-emerald?style=for-the-badge" alt="Version" />
   <img src="https://img.shields.io/badge/Web-React%20%2B%20Vite%20%2B%20Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white" alt="Web Vercel" />
   <img src="https://img.shields.io/badge/Desktop-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-FFC131?style=for-the-badge&logo=tauri&logoColor=black" alt="Tauri Desktop" />
   <img src="https://img.shields.io/badge/Android-Kotlin%20%2B%20Compose-7F52FF?style=for-the-badge&logo=android&logoColor=white" alt="Android" />
@@ -17,7 +17,7 @@
     <img src="https://img.shields.io/badge/Launch-Web%20App%20(Vercel)-0070F3?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Launch Web App" />
   </a>
   &nbsp;&nbsp;
-  <a href="https://github.com/RayAashish/pageloft/releases/tag/pageloft-desktop-v4.2.1">
+  <a href="https://github.com/RayAashish/pageloft/releases/tag/pageloft-desktop-v4.2.2">
     <img src="https://img.shields.io/badge/Download-Desktop%20(Mac%20%C2%B7%20Win%20%C2%B7%20Linux)-7C3AED?style=for-the-badge&logo=tauri&logoColor=white" alt="Download Desktop" />
   </a>
   &nbsp;&nbsp;
@@ -160,7 +160,7 @@ npm run desktop:dev                 # Live Tauri desktop window backed by Vite (
 npm run desktop:build:mac-arm64     # Build Apple Silicon macOS .dmg / .app (M1–M4)
 npm run desktop:build               # Build native installer for current OS (.dmg / .msi / .exe / .AppImage / .deb)
 ```
-Prebuilt installers for **macOS (Apple Silicon & Intel)**, **Windows (`.exe` / `.msi`)**, and **Linux (`.AppImage` / `.deb`)** publish automatically via `.github/workflows/pageloft-desktop-release.yml` on **[`pageloft-desktop-v4.2.1`](https://github.com/RayAashish/pageloft/releases/tag/pageloft-desktop-v4.2.1)**.
+Prebuilt installers for **macOS (Apple Silicon & Intel)**, **Windows (`.exe` / `.msi`)**, and **Linux (`.AppImage` / `.deb`)** publish automatically via `.github/workflows/pageloft-desktop-release.yml` on **[`pageloft-desktop-v4.2.2`](https://github.com/RayAashish/pageloft/releases/tag/pageloft-desktop-v4.2.2)**.
 
 ### 3. Android Native App (`android/`)
 ```bash

@@ -10,11 +10,17 @@ import {
   VocabEntryRecord,
   AnnotationRecord,
 } from '../types';
+import { isTauriRuntime, runDesktopGoogleOAuth } from './platform-bridge';
 
 export const GOOGLE_WEB_CLIENT_ID =
   (typeof import.meta !== 'undefined' &&
     (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_GOOGLE_WEB_CLIENT_ID) ||
   '505127151715-r381go9r38tffcvou96kfb33haqbvstr.apps.googleusercontent.com';
+
+export const GOOGLE_DESKTOP_CLIENT_ID =
+  (typeof import.meta !== 'undefined' &&
+    (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_GOOGLE_DESKTOP_CLIENT_ID) ||
+  '505127151715-89ei28n68iv1i4prtlt7adafoemlr44c.apps.googleusercontent.com';
 
 const MANIFEST_FILE_NAME = 'pageloft_manifest_v1.json';
 const DRIVE_SCOPES =
@@ -295,47 +301,63 @@ export async function authorizeGoogleDrive(prompt: 'consent' | '' = 'consent'): 
   account: GoogleAccountProfile;
   accessToken: string;
 }> {
-  await loadGoogleIdentityScript();
-  const win = window as unknown as {
-    google: {
-      accounts: {
-        oauth2: {
-          initTokenClient: (config: {
-            client_id: string;
-            scope: string;
-            prompt?: string;
-            callback: (res: { access_token?: string; expires_in?: number; error?: string; error_description?: string }) => void;
-            error_callback?: (err: { type?: string; message?: string }) => void;
-          }) => { requestAccessToken: (override?: { prompt?: string }) => void };
+  let accessToken: string;
+
+  if (isTauriRuntime()) {
+    const desktopResult = await runDesktopGoogleOAuth({
+      clientId: GOOGLE_DESKTOP_CLIENT_ID,
+      scopes: DRIVE_SCOPES,
+      prompt: prompt || 'select_account',
+    });
+    if (!desktopResult) {
+      throw new Error('Desktop OAuth host adapter is not initialized.');
+    }
+    tokenExpiresAtMs = Date.now() + desktopResult.expiresIn * 1000;
+    inMemoryAccessToken = desktopResult.accessToken;
+    accessToken = desktopResult.accessToken;
+  } else {
+    await loadGoogleIdentityScript();
+    const win = window as unknown as {
+      google: {
+        accounts: {
+          oauth2: {
+            initTokenClient: (config: {
+              client_id: string;
+              scope: string;
+              prompt?: string;
+              callback: (res: { access_token?: string; expires_in?: number; error?: string; error_description?: string }) => void;
+              error_callback?: (err: { type?: string; message?: string }) => void;
+            }) => { requestAccessToken: (override?: { prompt?: string }) => void };
+          };
         };
       };
     };
-  };
 
-  const accessToken = await new Promise<string>((resolve, reject) => {
-    const client = win.google.accounts.oauth2.initTokenClient({
-      client_id: GOOGLE_WEB_CLIENT_ID,
-      scope: DRIVE_SCOPES,
-      prompt,
-      callback: (resp) => {
-        if (resp.error) {
-          reject(new Error(resp.error_description || `Google OAuth error: ${resp.error}`));
-          return;
-        }
-        if (!resp.access_token) {
-          reject(new Error('Google Sign-In did not return an access token.'));
-          return;
-        }
-        tokenExpiresAtMs = Date.now() + (resp.expires_in || 3600) * 1000;
-        inMemoryAccessToken = resp.access_token;
-        resolve(resp.access_token);
-      },
-      error_callback: (err) => {
-        reject(new Error(err.message || `Google Sign-In window closed (${err.type || 'cancelled'}).`));
-      },
+    accessToken = await new Promise<string>((resolve, reject) => {
+      const client = win.google.accounts.oauth2.initTokenClient({
+        client_id: GOOGLE_WEB_CLIENT_ID,
+        scope: DRIVE_SCOPES,
+        prompt,
+        callback: (resp) => {
+          if (resp.error) {
+            reject(new Error(resp.error_description || `Google OAuth error: ${resp.error}`));
+            return;
+          }
+          if (!resp.access_token) {
+            reject(new Error('Google Sign-In did not return an access token.'));
+            return;
+          }
+          tokenExpiresAtMs = Date.now() + (resp.expires_in || 3600) * 1000;
+          inMemoryAccessToken = resp.access_token;
+          resolve(resp.access_token);
+        },
+        error_callback: (err) => {
+          reject(new Error(err.message || `Google Sign-In window closed (${err.type || 'cancelled'}).`));
+        },
+      });
+      client.requestAccessToken({ prompt });
     });
-    client.requestAccessToken({ prompt });
-  });
+  }
 
   const userRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
     headers: { Authorization: `Bearer ${accessToken}` },

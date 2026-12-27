@@ -2,6 +2,14 @@
 
 All notable releases and architectural milestones for **PageLoft** are documented in this file.
 
+## [4.2.2] - 2026-12-27 (`pageloft-desktop-v4.2.2` Native Desktop Google OAuth 2.0 + PKCE)
+
+### Added
+- **Native Loopback Google OAuth 2.0 + PKCE for Desktop (`src-tauri/src/lib.rs`, `src/services/tauri-host-init.ts`, `server/app.ts`):**
+  - Replaced blocked `tauri://localhost` WebView popups with **RFC 8252 default-browser OAuth 2.0 + PKCE** using a temporary `127.0.0.1:<port>/oauth/callback` Rust loopback server and `tauri-plugin-opener`.
+  - Added `POST /api/oauth/desktop-exchange` on Vercel holding `GOOGLE_DESKTOP_CLIENT_SECRET` strictly server-side (zero client secrets in Git or desktop installers) and returning only short-lived access tokens.
+  - Added Desktop Client ID `505127151715-89ei28n68iv1i4prtlt7adafoemlr44c.apps.googleusercontent.com` to Inkflow Cloudflare Worker `ALLOWED_AUDIENCES` and `READ_ONLY_AUDIENCES` so Google Drive and read-only Inkflow sync work together in one click on macOS, Windows, and Linux.
+
 ## [4.2.1] - 2026-12-27 (`pageloft-desktop-v4.2.1` Desktop Release & PWA Cache Fix)
 
 ### Added

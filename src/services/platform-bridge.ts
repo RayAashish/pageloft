@@ -2,10 +2,22 @@ import { Capacitor } from '@capacitor/core';
 
 export type RuntimePlatform = 'tauri' | 'capacitor' | 'web';
 
+export interface DesktopOAuthRequest {
+  clientId: string;
+  scopes: string;
+  prompt?: string;
+}
+
+export interface DesktopOAuthResult {
+  accessToken: string;
+  expiresIn: number;
+}
+
 export interface TauriHostAdapter {
   saveBinaryFile?: (bytes: Uint8Array, defaultFilename: string, mimeType: string) => Promise<boolean>;
   openExternalUrl?: (url: string) => Promise<void>;
   setWindowTitle?: (title: string) => Promise<void>;
+  authorizeGoogleDesktop?: (opts: DesktopOAuthRequest) => Promise<DesktopOAuthResult>;
 }
 
 let tauriHostAdapter: TauriHostAdapter | null = null;
@@ -143,4 +155,11 @@ export async function setHostWindowTitle(title: string): Promise<void> {
   if (isTauriRuntime() && tauriHostAdapter?.setWindowTitle) {
     await tauriHostAdapter.setWindowTitle(title);
   }
+}
+
+export async function runDesktopGoogleOAuth(opts: DesktopOAuthRequest): Promise<DesktopOAuthResult | null> {
+  if (isTauriRuntime() && tauriHostAdapter?.authorizeGoogleDesktop) {
+    return tauriHostAdapter.authorizeGoogleDesktop(opts);
+  }
+  return null;
 }

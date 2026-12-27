@@ -520,6 +520,48 @@ apiRouter.post("/explain", async (req, res) => {
     });
   }
 });
+var GOOGLE_DESKTOP_CLIENT_ID = process.env.GOOGLE_DESKTOP_CLIENT_ID || "505127151715-89ei28n68iv1i4prtlt7adafoemlr44c.apps.googleusercontent.com";
+apiRouter.post("/oauth/desktop-exchange", async (req, res) => {
+  try {
+    const clientSecret = process.env.GOOGLE_DESKTOP_CLIENT_SECRET;
+    if (!clientSecret) {
+      return res.status(503).json({ error: "Desktop OAuth exchange is not configured on server." });
+    }
+    const { code, codeVerifier, redirectUri } = req.body ?? {};
+    if (typeof code !== "string" || !code.trim() || code.length > 512 || typeof codeVerifier !== "string" || codeVerifier.length < 43 || codeVerifier.length > 128 || typeof redirectUri !== "string" || !/^http:\/\/127\.0\.0\.1:\d{2,5}\/oauth\/callback$/.test(redirectUri)) {
+      return res.status(400).json({ error: "Invalid OAuth exchange parameters." });
+    }
+    const params = new URLSearchParams({
+      client_id: GOOGLE_DESKTOP_CLIENT_ID,
+      client_secret: clientSecret,
+      code: code.trim(),
+      code_verifier: codeVerifier,
+      redirect_uri: redirectUri,
+      grant_type: "authorization_code"
+    });
+    const tokenResp = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: params.toString()
+    });
+    const tokenJson = await tokenResp.json();
+    if (!tokenResp.ok || !tokenJson.access_token) {
+      return res.status(401).json({
+        error: tokenJson.error_description || tokenJson.error || "Google token exchange failed."
+      });
+    }
+    return res.json({
+      access_token: tokenJson.access_token,
+      expires_in: tokenJson.expires_in ?? 3600,
+      scope: tokenJson.scope ?? "",
+      token_type: tokenJson.token_type ?? "Bearer",
+      id_token: tokenJson.id_token
+    });
+  } catch (err) {
+    console.error("Desktop OAuth exchange error:", err instanceof Error ? err.message : "unknown");
+    return res.status(500).json({ error: "OAuth exchange failed." });
+  }
+});
 app.use("/api", apiRouter);
 app.use(apiRouter);
 

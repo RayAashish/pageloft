@@ -18,6 +18,7 @@ import {
   signOutGoogleDrive,
   GoogleAccountProfile,
   SyncSummary,
+  GOOGLE_DESKTOP_CLIENT_ID,
   GOOGLE_WEB_CLIENT_ID,
 } from '../../services/google-drive-sync';
 import {
@@ -267,15 +268,22 @@ export const AccountSyncModal: React.FC<Props> = ({ isOpen, onClose, onAccountCh
               </div>
               <p className="leading-relaxed">{error}</p>
               <p className="text-[10px] opacity-80">
-                Origin <code className="font-mono">{typeof window !== 'undefined' ? window.location.origin : ''}</code> must be allowlisted under Web Client ID <code className="font-mono">{GOOGLE_WEB_CLIENT_ID.slice(0, 18)}...</code>.
-                {isTauriRuntime() && ' On Desktop builds, Google OAuth popups require a Desktop/loopback redirect URI in Google Cloud Console; local reading and export work fully offline.'}
+                {isTauriRuntime() ? (
+                  <>
+                    Desktop OAuth uses Client ID <code className="font-mono">{GOOGLE_DESKTOP_CLIENT_ID.slice(0, 18)}...</code> via your default browser and <code className="font-mono">127.0.0.1</code> loopback.
+                  </>
+                ) : (
+                  <>
+                    Origin <code className="font-mono">{typeof window !== 'undefined' ? window.location.origin : ''}</code> must be allowlisted under Web Client ID <code className="font-mono">{GOOGLE_WEB_CLIENT_ID.slice(0, 18)}...</code>.
+                  </>
+                )}
               </p>
             </div>
           )}
 
           {isTauriRuntime() && !account && !error && (
-            <div className="p-2.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed">
-              <strong>Desktop Edition:</strong> Local reading, PDF conversion, stylus ink, highlights, exports, and EN → HI/NE lookup work natively offline. Google OAuth web popups require a Desktop/loopback client allowlist on <code className="font-mono">tauri://localhost</code>; use <code className="font-mono">pageloft-bay.vercel.app</code> if cloud sync is blocked.
+            <div className="p-2.5 rounded-xl bg-sky-50/70 dark:bg-sky-950/20 border border-sky-200 dark:border-sky-900/40 text-[11px] text-sky-800 dark:text-sky-300 leading-relaxed">
+              <strong>Desktop Sign-In:</strong> Clicking <strong>Sign in with Google</strong> opens your default browser using secure OAuth 2.0 + PKCE loopback (<code className="font-mono">127.0.0.1</code>) to sync both Google Drive and Inkflow notes.
             </div>
           )}
 
