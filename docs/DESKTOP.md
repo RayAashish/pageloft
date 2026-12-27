@@ -2,14 +2,14 @@
 
 Native desktop editions of **PageLoft** built with **Tauri v2**, sharing the exact React + TypeScript + Dexie IndexedDB + `pdf-lib` / `pdfjs-dist` engine as the Web app (`https://pageloft-bay.vercel.app`) with native OS Save dialogs, external URL launching, and window title integration.
 
-## Downloads (`pageloft-desktop-v4.2.2`)
+## Downloads (`pageloft-desktop-v4.2.3`)
 
 | Platform | Architecture | Installer Format | Release Asset |
 | :--- | :--- | :--- | :--- |
-| **macOS (Apple Silicon)** | M1 / M2 / M3 / M4 (`aarch64`) | `.dmg` | `PageLoft_4.2.2_aarch64.dmg` |
-| **macOS (Intel)** | x86_64 | `.dmg` | `PageLoft_4.2.2_x64.dmg` |
-| **Windows** | 64-bit (`x64`) | NSIS Setup `.exe` & `.msi` | `PageLoft_4.2.2_x64-setup.exe` / `PageLoft_4.2.2_x64_en-US.msi` |
-| **Linux** | 64-bit (`amd64` / `x64`) | `.AppImage` & `.deb` | `PageLoft_4.2.2_amd64.AppImage` / `PageLoft_4.2.2_amd64.deb` |
+| **macOS (Apple Silicon)** | M1 / M2 / M3 / M4 (`aarch64`) | `.dmg` | `PageLoft_4.2.3_aarch64.dmg` |
+| **macOS (Intel)** | x86_64 | `.dmg` | `PageLoft_4.2.3_x64.dmg` |
+| **Windows** | 64-bit (`x64`) | NSIS Setup `.exe` & `.msi` | `PageLoft_4.2.3_x64-setup.exe` / `PageLoft_4.2.3_x64_en-US.msi` |
+| **Linux** | 64-bit (`amd64` / `x64`) | `.AppImage` & `.deb` | `PageLoft_4.2.3_amd64.AppImage` / `PageLoft_4.2.3_amd64.deb` |
 
 > Check `SHA256SUMS.txt` on the GitHub Release page to verify installer integrity before installing.
 

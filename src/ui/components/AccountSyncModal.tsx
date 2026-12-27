@@ -31,6 +31,12 @@ import { useReaderStore } from '../../stores/reader-store';
 import { useVocabStore } from '../../stores/vocab-store';
 import { isTauriRuntime } from '../../services/platform-bridge';
 
+function toErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message.trim()) return err.message;
+  if (typeof err === 'string' && err.trim()) return err;
+  return fallback;
+}
+
 interface Props {
   isOpen: boolean;
   onClose: () => void;
@@ -91,7 +97,7 @@ export const AccountSyncModal: React.FC<Props> = ({ isOpen, onClose, onAccountCh
       setStatusMessage('Sync completed (Drive + Inkflow notes up to date).');
       await Promise.all([loadDocuments(), loadVocab()]);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Cloud sync failed.');
+      setError(toErrorMessage(err, 'Cloud sync failed.'));
       setStatusMessage('');
     } finally {
       setIsSyncing(false);
@@ -108,7 +114,7 @@ export const AccountSyncModal: React.FC<Props> = ({ isOpen, onClose, onAccountCh
       onAccountChanged?.(auth.account);
       await runSync(auth.accessToken);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to connect Google account.');
+      setError(toErrorMessage(err, 'Failed to connect Google account.'));
       setStatusMessage('');
       setIsSyncing(false);
     }

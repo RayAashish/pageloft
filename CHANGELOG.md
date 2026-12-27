@@ -2,6 +2,13 @@
 
 All notable releases and architectural milestones for **PageLoft** are documented in this file.
 
+## [4.2.3] - 2026-12-27 (`pageloft-desktop-v4.2.3` Desktop Opener Scope Fix)
+
+### Fixed
+- **Fixed Desktop Google Sign-In Browser Launch (`src-tauri/capabilities/default.json`, `src/services/tauri-host-init.ts`, `src/ui/components/AccountSyncModal.tsx`):**
+  - Added missing `opener:allow-default-urls` scope alongside `opener:allow-open-url` so Tauri v2 allows opening `https://accounts.google.com/...` (and external `https://`, `http://`, `mailto:` PDF links) in the default OS browser.
+  - Surfaced string rejections from Tauri IPC commands instead of masking them as `"Failed to connect Google account."`.
+
 ## [4.2.2] - 2026-12-27 (`pageloft-desktop-v4.2.2` Native Desktop Google OAuth 2.0 + PKCE)
 
 ### Added

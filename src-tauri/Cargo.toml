@@ -1,6 +1,6 @@
 [package]
 name = "pageloft-desktop"
-version = "4.2.2"
+version = "4.2.3"
 description = "PageLoft — Offline-first PDF, Document, Markdown & Apple Books Reader"
 authors = ["Aashish Kumar Ray"]
 license = "MIT"

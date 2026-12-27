@@ -101,7 +101,17 @@ export function initializeTauriHostAdapter(): void {
       const codeChallenge = await sha256Base64Url(codeVerifier);
       const state = randomBase64Url(24);
 
-      const loopback = await invoke<{ port: number; redirectUri: string }>('begin_desktop_oauth_loopback');
+      const loopback = await invoke<{ port: number; redirectUri: string }>('begin_desktop_oauth_loopback').catch(
+        (err: unknown) => {
+          throw new Error(
+            err instanceof Error
+              ? err.message
+              : typeof err === 'string'
+              ? err
+              : 'Failed to start local OAuth callback listener.'
+          );
+        }
+      );
       const authParams = new URLSearchParams({
         client_id: opts.clientId,
         redirect_uri: loopback.redirectUri,
@@ -114,10 +124,28 @@ export function initializeTauriHostAdapter(): void {
         prompt: opts.prompt || 'select_account',
       });
 
-      await openUrl(`https://accounts.google.com/o/oauth2/v2/auth?${authParams.toString()}`);
+      await openUrl(`https://accounts.google.com/o/oauth2/v2/auth?${authParams.toString()}`).catch(
+        (err: unknown) => {
+          throw new Error(
+            err instanceof Error
+              ? err.message
+              : typeof err === 'string'
+              ? err
+              : 'Unable to open your default browser for Google Sign-In.'
+          );
+        }
+      );
 
       const callback = await invoke<{ code: string; state: string }>('wait_desktop_oauth_callback', {
         expectedState: state,
+      }).catch((err: unknown) => {
+        throw new Error(
+          err instanceof Error
+            ? err.message
+            : typeof err === 'string'
+            ? err
+            : 'Failed waiting for Google Sign-In callback.'
+        );
       });
 
       const exchangeRes = await fetch(getApiUrl('/api/oauth/desktop-exchange'), {
