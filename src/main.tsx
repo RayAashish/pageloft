@@ -13,12 +13,26 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   </React.StrictMode>
 );
 
-// Register PWA service worker
+// Register PWA service worker with immediate update check so clients never stay pinned to old OAuth bundles
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch((err) => {
-      console.debug('ServiceWorker registration error:', err);
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let hasReloaded = false;
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController && !hasReloaded) {
+        hasReloaded = true;
+        window.location.reload();
+      }
     });
+
+    navigator.serviceWorker
+      .register('/sw.js', { updateViaCache: 'none' })
+      .then((reg) => {
+        void reg.update();
+      })
+      .catch((err) => {
+        console.debug('ServiceWorker registration error:', err);
+      });
   });
 }
-
