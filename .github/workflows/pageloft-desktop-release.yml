@@ -114,9 +114,11 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Generate SHA-256 Checksums
+      - name: Flatten Installers & Generate SHA-256 Checksums
         working-directory: release-assets
         run: |
+          find . -mindepth 2 -type f -exec mv -t . {} +
+          find . -mindepth 1 -type d -empty -delete
           ls -lh
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
