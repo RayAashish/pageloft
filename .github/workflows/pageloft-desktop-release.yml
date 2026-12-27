@@ -10,13 +10,19 @@ on:
         description: 'Release tag to publish (e.g. pageloft-desktop-v4.2.1)'
         required: true
         default: 'pageloft-desktop-v4.2.1'
+      source_run_id:
+        description: 'Optional existing successful build run ID to publish without rebuilding'
+        required: false
+        default: ''
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   build-desktop:
     name: Build (${{ matrix.label }})
+    if: ${{ !inputs.source_run_id }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -102,17 +108,27 @@ jobs:
   publish-release:
     name: Publish GitHub Desktop Release
     needs: build-desktop
+    if: ${{ always() && (needs.build-desktop.result == 'success' || (needs.build-desktop.result == 'skipped' && inputs.source_run_id != '')) }}
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout PageLoft Repository
         uses: actions/checkout@v4
 
-      - name: Download All Platform Installers
+      - name: Download All Platform Installers (Current Run)
+        if: ${{ !inputs.source_run_id }}
         uses: actions/download-artifact@v4
         with:
           path: release-assets
           merge-multiple: true
+
+      - name: Download All Platform Installers (Existing Run)
+        if: ${{ inputs.source_run_id != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p release-assets
+          gh run download "${{ inputs.source_run_id }}" --dir release-assets
 
       - name: Flatten Installers & Generate SHA-256 Checksums
         working-directory: release-assets
