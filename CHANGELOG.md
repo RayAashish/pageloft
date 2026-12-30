@@ -2,6 +2,20 @@
 
 All notable releases and architectural milestones for **PageLoft** are documented in this file.
 
+## [4.3.0] - 2026-12-30 (`pageloft-v4.3` Android 17+ Pure-Vector Stroke Renderer Release)
+
+### Fixed & Improved
+- **Fixed Corrupted/Jagged Handwritten Ink on Android 17 (`VectorStrokeRenderer.kt`, `docs/ANDROID_17_STROKE_FIX.md`):**
+  - Replaced every `androidx.ink` `CanvasStrokeRenderer.draw(...)` call across `DryInkCanvasView.kt`, `InkflowSyncEngine.kt`, `PdfExportEngine.kt`, and `ExportPdfDialog.kt` with a shared `Paint.Style.STROKE` quadratic-midpoint Bézier `Path` renderer (`Cap.ROUND`/`Join.ROUND` for pen & marker, `Cap.BUTT`/`Join.ROUND` for highlighter, `drawCircle` for single-point taps/dots).
+  - Eliminates Android 17 HWUI/Skia filled-mesh winding/tessellation corruption across tight curves and loops (`a`, `d`, `e`, `o`, `p`, `0`, `2`, `6`, rounded boxes, cursive loops) with zero migration needed for saved strokes.
+  - Preserved all 3 highlighter blend modes (`BlendMode.MULTIPLY` at `alpha = 255` in Light & Reading Sepia, `BlendMode.SCREEN` at `alpha = 185` in Dark).
+- **Zero-Allocation Caching & Low-Latency Guardrails (`DryInkCanvasView.kt`, `InkCanvasView.kt`, `RenderingAndPerformanceGuardTest.kt`):**
+  - Cached Bézier `Path`s and single-point dot metadata in `IdentityHashMap<Stroke, ...>` evicted on erase, replace, clear, and reload.
+  - Replaced `darkStrokeRemapCache` JNI `Stroke` copies with pure-integer `resolveThemeStrokeColor` and pre-allocated all `Paint` instances used in `drawPageStrokes` and `drawPageCurl` (zero per-frame `Paint()` allocations).
+  - Confirmed `DryInkCanvasView` uses no redundant `LAYER_TYPE_HARDWARE` layer and set `inProgressStrokesView.maskPath = null`, `eagerInit()`, and `handoffDebounceTimeMs = 280L`.
+  - Bumped `InkflowSyncEngine.CURRENT_RENDER_VERSION = 3` so cached InkFlow PDFs rebuild automatically using pure `Paint.Style.STROKE` paths transformed with `pdfStrokeMatrix`.
+  - Added `RenderingAndPerformanceGuardTest` JVM regression suite.
+
 ## [4.2.3] - 2026-12-27 (`pageloft-desktop-v4.2.3` Desktop Opener Scope Fix)
 
 ### Fixed

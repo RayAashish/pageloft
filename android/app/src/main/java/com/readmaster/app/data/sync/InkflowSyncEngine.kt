@@ -3,12 +3,16 @@ package com.readmaster.app.data.sync
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BlendMode
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.pdf.PdfDocument
+import android.os.Build
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -16,16 +20,17 @@ import androidx.ink.brush.Brush
 import androidx.ink.brush.BrushFamily
 import androidx.ink.brush.InputToolType
 import androidx.ink.brush.StockBrushes
-import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import androidx.ink.storage.StrokeInputBatchSerialization
 import androidx.ink.strokes.ImmutableStrokeInputBatch
 import androidx.ink.strokes.MutableStrokeInputBatch
 import androidx.ink.strokes.Stroke
+import androidx.ink.strokes.StrokeInput
 import com.readmaster.app.data.converter.DocumentConverterEngine
 import com.readmaster.app.data.db.ReadMasterDatabase
 import com.readmaster.app.data.model.DocumentEntity
 import com.readmaster.app.data.model.FolderEntity
 import com.readmaster.app.data.storage.StrokeStorage
+import com.readmaster.app.engine.canvas.VectorStrokeRenderer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -224,7 +229,7 @@ object InkflowSyncEngine {
     private const val A4_H = 2970f
     private const val PDF_W = 1050
     private const val PDF_H = 1485
-    private const val CURRENT_RENDER_VERSION = 2
+    private const val CURRENT_RENDER_VERSION = 3
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -558,9 +563,22 @@ object InkflowSyncEngine {
     ) {
         val tempFile = File(destPdf.parentFile, "${destPdf.name}.tmp")
         val pdfDocument = PdfDocument()
-        // Force pure vector Path output on Android PdfDocument Canvas so strokes never fall back
-        // to coarse off-screen bitmaps when scaled or zoomed in PageLoft.
-        val strokeRenderer = CanvasStrokeRenderer.create(forcePathRendering = true)
+        // Pure Paint.Style.STROKE quadratic-midpoint Bézier renderer — immune to filled-mesh
+        // winding corruption across Android 17+ HWUI/Skia and crisp at every PDF zoom level.
+        val penPaint = VectorStrokeRenderer.createPenPaint()
+        val highlighterPaint = VectorStrokeRenderer.createHighlighterPaint()
+        val neonPaint = VectorStrokeRenderer.createPenPaint()
+        val dotPaint = VectorStrokeRenderer.createDotPaint()
+        val highlighterLayerPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                blendMode = BlendMode.MULTIPLY
+            } else {
+                xfermode = PorterDuffXfermode(PorterDuff.Mode.MULTIPLY)
+            }
+        }
+        val scratchPath = Path()
+        val scratchDotCenter = FloatArray(2)
+        val scratchInput = StrokeInput()
         val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
         try {
@@ -654,36 +672,79 @@ object InkflowSyncEngine {
                     }
                 }
 
-                // Draw highlighter strokes first so printed/ink content above remains sharp and vivid
-                parsed.strokes.forEachIndexed { sIdx, stroke ->
+                // Render InkFlow strokes in PDF point coordinates via pdfStrokeMatrix so stroke widths
+                // scale cleanly and Paint.Style.STROKE paths avoid any Skia PDF mesh artifacts.
+                canvas.restore()
+
+                val hasHighlighters = parsed.strokes.indices.any { sIdx ->
                     val isNeon = parsed.isNeonFlags.getOrElse(sIdx) { false }
-                    if (!isNeon && stroke.brush.family == StockBrushes.highlighter()) {
-                        strokeRenderer.draw(canvas, stroke, pdfStrokeMatrix)
+                    !isNeon && VectorStrokeRenderer.isHighlighterStroke(parsed.strokes[sIdx])
+                }
+                if (hasHighlighters) {
+                    val saveCount = canvas.saveLayer(0f, 0f, PDF_W.toFloat(), pageH.toFloat(), highlighterLayerPaint)
+                    parsed.strokes.forEachIndexed { sIdx, stroke ->
+                        val isNeon = parsed.isNeonFlags.getOrElse(sIdx) { false }
+                        if (!isNeon && VectorStrokeRenderer.isHighlighterStroke(stroke)) {
+                            VectorStrokeRenderer.drawStrokeUncached(
+                                canvas = canvas,
+                                stroke = stroke,
+                                colorArgb = stroke.brush.colorIntArgb,
+                                isHighlighter = true,
+                                penPaint = penPaint,
+                                highlighterPaint = highlighterPaint,
+                                dotPaint = dotPaint,
+                                scratchPath = scratchPath,
+                                scratchDotCenter = scratchDotCenter,
+                                scratchInput = scratchInput,
+                                minWidth = 1.0f,
+                                transformMatrix = pdfStrokeMatrix,
+                                widthScale = pdfScale
+                            )
+                        }
                     }
+                    canvas.restoreToCount(saveCount)
                 }
                 parsed.strokes.forEachIndexed { sIdx, stroke ->
                     val isNeon = parsed.isNeonFlags.getOrElse(sIdx) { false }
-                    if (!isNeon && stroke.brush.family != StockBrushes.highlighter()) {
-                        val drawStroke = if (stroke.brush.size < 2.2f) {
-                            val crispBrush = Brush.createWithColorIntArgb(
-                                stroke.brush.family,
-                                stroke.brush.colorIntArgb,
-                                2.2f,
-                                stroke.brush.epsilon.coerceAtLeast(0.05f)
-                            )
-                            Stroke(crispBrush, stroke.inputs)
-                        } else {
-                            stroke
-                        }
-                        strokeRenderer.draw(canvas, drawStroke, pdfStrokeMatrix)
+                    if (!isNeon && !VectorStrokeRenderer.isHighlighterStroke(stroke)) {
+                        VectorStrokeRenderer.drawStrokeUncached(
+                            canvas = canvas,
+                            stroke = stroke,
+                            colorArgb = stroke.brush.colorIntArgb,
+                            isHighlighter = false,
+                            penPaint = penPaint,
+                            highlighterPaint = highlighterPaint,
+                            dotPaint = dotPaint,
+                            scratchPath = scratchPath,
+                            scratchDotCenter = scratchDotCenter,
+                            scratchInput = scratchInput,
+                            minWidth = 2.2f,
+                            transformMatrix = pdfStrokeMatrix,
+                            widthScale = pdfScale
+                        )
                     }
                 }
                 parsed.strokes.forEachIndexed { sIdx, stroke ->
                     val isNeon = parsed.isNeonFlags.getOrElse(sIdx) { false }
                     if (isNeon) {
-                        strokeRenderer.draw(canvas, stroke, pdfStrokeMatrix)
+                        VectorStrokeRenderer.drawNeonStrokeUncached(
+                            canvas = canvas,
+                            stroke = stroke,
+                            colorArgb = stroke.brush.colorIntArgb,
+                            neonPaint = neonPaint,
+                            dotPaint = dotPaint,
+                            scratchPath = scratchPath,
+                            scratchDotCenter = scratchDotCenter,
+                            scratchInput = scratchInput,
+                            transformMatrix = pdfStrokeMatrix,
+                            widthScale = pdfScale
+                        )
                     }
                 }
+
+                canvas.save()
+                canvas.scale(pdfScale, pdfScale)
+                canvas.translate(-minX, -minY)
 
                 for (tb in parsed.textBoxes) {
                     if (tb.isFilled) {

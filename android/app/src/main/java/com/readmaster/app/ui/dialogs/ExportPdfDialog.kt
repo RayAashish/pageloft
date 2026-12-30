@@ -46,7 +46,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import com.readmaster.app.data.model.DocumentEntity
 import com.readmaster.app.data.storage.PdfExportEngine
 import com.readmaster.app.data.storage.PdfExportScope
@@ -63,7 +62,6 @@ fun ExportPdfDialog(
     val palette = LocalPageLoftPalette.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val strokeRenderer = remember { CanvasStrokeRenderer.create() }
 
     var selectedScope by remember {
         mutableStateOf(
@@ -89,7 +87,6 @@ fun ExportPdfDialog(
                     scope = selectedScope,
                     currentPageIndex = currentPageIndex,
                     saveToDownloads = saveToDownloads,
-                    strokeRenderer = strokeRenderer,
                     onProgress = { done, total ->
                         progressDone = done
                         progressTotal = total

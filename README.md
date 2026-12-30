@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-v4.2.3-emerald?style=for-the-badge" alt="Version" />
+  <img src="https://img.shields.io/badge/Version-v4.3.0-emerald?style=for-the-badge" alt="Version" />
   <img src="https://img.shields.io/badge/Web-React%20%2B%20Vite%20%2B%20Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white" alt="Web Vercel" />
   <img src="https://img.shields.io/badge/Desktop-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-FFC131?style=for-the-badge&logo=tauri&logoColor=black" alt="Tauri Desktop" />
   <img src="https://img.shields.io/badge/Android-Kotlin%20%2B%20Compose-7F52FF?style=for-the-badge&logo=android&logoColor=white" alt="Android" />
@@ -21,12 +21,12 @@
     <img src="https://img.shields.io/badge/Download-Desktop%20(Mac%20%C2%B7%20Win%20%C2%B7%20Linux)-7C3AED?style=for-the-badge&logo=tauri&logoColor=white" alt="Download Desktop" />
   </a>
   &nbsp;&nbsp;
-  <a href="https://github.com/RayAashish/pageloft/releases/download/pageloft-v4.2/PageLoft.apk">
-    <img src="https://img.shields.io/badge/Download-PageLoft.apk%20(v4.2.0)-25D366?style=for-the-badge&logo=android&logoColor=white" alt="Download PageLoft.apk" />
+  <a href="https://github.com/RayAashish/pageloft/releases/download/pageloft-v4.3/PageLoft.apk">
+    <img src="https://img.shields.io/badge/Download-PageLoft.apk%20(v4.3.0)-25D366?style=for-the-badge&logo=android&logoColor=white" alt="Download PageLoft.apk" />
   </a>
   &nbsp;&nbsp;
-  <a href="https://github.com/RayAashish/pageloft/releases/tag/pageloft-v4.2">
-    <img src="https://img.shields.io/badge/Release-pageloft--v4.2-1F2937?style=for-the-badge&logo=github&logoColor=white" alt="Release Notes" />
+  <a href="https://github.com/RayAashish/pageloft/releases/tag/pageloft-v4.3">
+    <img src="https://img.shields.io/badge/Release-pageloft--v4.3-1F2937?style=for-the-badge&logo=github&logoColor=white" alt="Release Notes" />
   </a>
 </p>
 

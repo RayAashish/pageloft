@@ -15,10 +15,8 @@ import android.graphics.Shader
 import android.os.Build
 import android.util.AttributeSet
 import android.view.View
-import androidx.ink.brush.Brush
-import androidx.ink.brush.StockBrushes
-import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import androidx.ink.strokes.Stroke
+import androidx.ink.strokes.StrokeInput
 import com.readmaster.app.engine.eraser.EraserMode
 import com.readmaster.app.engine.eraser.PrecisionEraser
 import com.readmaster.app.engine.eraser.SpatialStrokeIndex
@@ -27,7 +25,7 @@ import com.readmaster.app.engine.lasso.LassoTool
 import com.readmaster.app.engine.pdf.PdfPageEngine
 import com.readmaster.app.engine.pdf.TextSelectionSpan
 import com.readmaster.app.ui.theme.AppThemeMode
-import java.util.WeakHashMap
+import java.util.IdentityHashMap
 
 data class EraseModification(
     val removedStrokes: List<Stroke> = emptyList(),
@@ -66,7 +64,13 @@ class DryInkCanvasView @JvmOverloads constructor(
         get() = getPageStrokes(currentPdfPageIndex)
 
     private val queryCandidates = ArrayList<Stroke>(32)
-    private val strokeRenderer: CanvasStrokeRenderer = CanvasStrokeRenderer.create()
+    private val vectorPenPaint = VectorStrokeRenderer.createPenPaint()
+    private val vectorHighlighterPaint = VectorStrokeRenderer.createHighlighterPaint()
+    private val vectorDotPaint = VectorStrokeRenderer.createDotPaint()
+    private val vectorStrokePaths = IdentityHashMap<Stroke, Path>()
+    private val vectorStrokeIsDot = IdentityHashMap<Stroke, Boolean>()
+    private val vectorStrokeDotCenter = IdentityHashMap<Stroke, FloatArray>()
+    private val scratchStrokeInput = StrokeInput()
     val transform = CanvasTransform()
 
     var readingMode: ReadingMode = ReadingMode.BOOK_FLIP
@@ -118,8 +122,10 @@ class DryInkCanvasView @JvmOverloads constructor(
         style = Paint.Style.STROKE
     }
 
-    private val identityMatrix = Matrix()
-    private val scratchPageToScreenMatrix = Matrix()
+    private val curlFoldShadowPaint = Paint()
+    private val curlEdgeShadowPaint = Paint()
+    private val curlFlapShadowPaint = Paint()
+    private val curlHighlightPaint = Paint()
 
     // Render directly into parent hardware DisplayList so zoomed vector ink & PDF bitmaps stay crystal sharp
 
@@ -157,8 +163,6 @@ class DryInkCanvasView @JvmOverloads constructor(
         color = Color.parseColor("#FDFBF7") // Creamy warm back of page
         style = Paint.Style.FILL
     }
-
-    private val darkStrokeRemapCache = WeakHashMap<Stroke, Stroke>()
 
     var themeMode: AppThemeMode = AppThemeMode.LIGHT
         set(value) {
@@ -203,23 +207,41 @@ class DryInkCanvasView @JvmOverloads constructor(
             invalidate()
         }
 
-    private fun resolveDisplayStroke(stroke: Stroke): Stroke {
-        if (themeMode != AppThemeMode.DARK) return stroke
-        val c = stroke.brush.colorIntArgb
-        val r = Color.red(c)
-        val g = Color.green(c)
-        val b = Color.blue(c)
-        val lum = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
-        if (lum >= 0.24f) return stroke
-        return darkStrokeRemapCache.getOrPut(stroke) {
-            val lightBrush = Brush.createWithColorIntArgb(
-                stroke.brush.family,
-                Color.parseColor("#E2E8F0"),
-                stroke.brush.size,
-                stroke.brush.epsilon
-            )
-            Stroke(lightBrush, stroke.inputs)
+    private fun resolveDisplayColor(stroke: Stroke): Int {
+        return VectorStrokeRenderer.resolveThemeStrokeColor(
+            colorArgb = stroke.brush.colorIntArgb,
+            isDarkMode = themeMode == AppThemeMode.DARK
+        )
+    }
+
+    private fun ensureVectorPath(stroke: Stroke): Path {
+        vectorStrokePaths[stroke]?.let { return it }
+        val path = Path()
+        val dotCenter = FloatArray(2)
+        val isDot = VectorStrokeRenderer.buildStrokePath(
+            stroke = stroke,
+            outPath = path,
+            outDotCenter = dotCenter,
+            scratchInput = scratchStrokeInput
+        )
+        vectorStrokePaths[stroke] = path
+        vectorStrokeIsDot[stroke] = isDot
+        if (isDot) {
+            vectorStrokeDotCenter[stroke] = dotCenter
         }
+        return path
+    }
+
+    private fun evictStrokeCache(stroke: Stroke) {
+        vectorStrokePaths.remove(stroke)
+        vectorStrokeIsDot.remove(stroke)
+        vectorStrokeDotCenter.remove(stroke)
+    }
+
+    private fun clearAllStrokeCaches() {
+        vectorStrokePaths.clear()
+        vectorStrokeIsDot.clear()
+        vectorStrokeDotCenter.clear()
     }
 
     private val curlFrontPath = Path()
@@ -282,11 +304,7 @@ class DryInkCanvasView @JvmOverloads constructor(
     }
 
     fun isHighlighterStroke(stroke: Stroke): Boolean {
-        if (stroke.brush.family == StockBrushes.highlighter()) return true
-        val familyId = stroke.brush.family.clientBrushFamilyId
-        if (familyId.contains("highlighter", ignoreCase = true)) return true
-        val alpha = (stroke.brush.colorIntArgb ushr 24) and 0xFF
-        return alpha <= 0x99
+        return VectorStrokeRenderer.isHighlighterStroke(stroke)
     }
 
     fun getPageStrokes(pageIndex: Int): MutableList<Stroke> {
@@ -303,6 +321,7 @@ class DryInkCanvasView @JvmOverloads constructor(
         pageStrokes.addAll(newStrokes)
         for (s in newStrokes) {
             spatialIndex.add(s)
+            ensureVectorPath(s)
         }
         invalidate()
     }
@@ -313,6 +332,7 @@ class DryInkCanvasView @JvmOverloads constructor(
         for (s in strokesToRemove) {
             pageStrokes.remove(s)
             spatialIndex.remove(s)
+            evictStrokeCache(s)
         }
         invalidate()
     }
@@ -324,15 +344,18 @@ class DryInkCanvasView @JvmOverloads constructor(
         for (old in oldStrokes) {
             pageStrokes.remove(old)
             spatialIndex.remove(old)
+            evictStrokeCache(old)
         }
         for (newS in newStrokes) {
             pageStrokes.add(newS)
             spatialIndex.add(newS)
+            ensureVectorPath(newS)
         }
         invalidate()
     }
 
     fun clearPageStrokes(pageIndex: Int) {
+        pageStrokesMap[pageIndex]?.forEach { evictStrokeCache(it) }
         pageStrokesMap[pageIndex]?.clear()
         pageSpatialIndexMap[pageIndex]?.clear()
         invalidate()
@@ -341,6 +364,7 @@ class DryInkCanvasView @JvmOverloads constructor(
     fun clearAllStrokes() {
         pageStrokesMap.clear()
         pageSpatialIndexMap.clear()
+        clearAllStrokeCaches()
         invalidate()
     }
 
@@ -379,6 +403,7 @@ class DryInkCanvasView @JvmOverloads constructor(
                 removed.add(stroke)
                 pageStrokes.remove(stroke)
                 spatialIndex.remove(stroke)
+                evictStrokeCache(stroke)
                 replacements.add(StrokeReplacement(stroke, emptyList()))
             } else {
                 val cutResult = PrecisionEraser.cutStroke(stroke, localX, localY, eraseRadius)
@@ -386,11 +411,13 @@ class DryInkCanvasView @JvmOverloads constructor(
                     removed.add(stroke)
                     pageStrokes.remove(stroke)
                     spatialIndex.remove(stroke)
+                    evictStrokeCache(stroke)
 
                     for (surviving in cutResult.survivingStrokes) {
                         added.add(surviving)
                         pageStrokes.add(surviving)
                         spatialIndex.add(surviving)
+                        ensureVectorPath(surviving)
                     }
                     replacements.add(StrokeReplacement(stroke, cutResult.survivingStrokes))
                 }
@@ -570,14 +597,12 @@ class DryInkCanvasView @JvmOverloads constructor(
             curlShadowPath.lineTo(xfBottom, ph)
             curlShadowPath.close()
 
-            val foldShadowPaint = Paint().apply {
-                shader = LinearGradient(
-                    X_F, 0f, X_F + shadowW, 0f,
-                    Color.argb(90, 0, 0, 0),
-                    Color.TRANSPARENT,
-                    Shader.TileMode.CLAMP
-                )
-            }
+            curlFoldShadowPaint.shader = LinearGradient(
+                X_F, 0f, X_F + shadowW, 0f,
+                Color.argb(90, 0, 0, 0),
+                Color.TRANSPARENT,
+                Shader.TileMode.CLAMP
+            )
             canvas.save()
             curlRevealedPath.reset()
             curlRevealedPath.moveTo(xfTop, 0f)
@@ -586,7 +611,7 @@ class DryInkCanvasView @JvmOverloads constructor(
             curlRevealedPath.lineTo(xfBottom, ph)
             curlRevealedPath.close()
             canvas.clipPath(curlRevealedPath)
-            canvas.drawPath(curlShadowPath, foldShadowPaint)
+            canvas.drawPath(curlShadowPath, curlFoldShadowPaint)
             canvas.restore()
 
             // 4. Draw curling flap (back of page N lifting up)
@@ -607,17 +632,15 @@ class DryInkCanvasView @JvmOverloads constructor(
                 curlShadowPath.lineTo(xeBottom - edgeShadowW, ph)
                 curlShadowPath.close()
 
-                val edgeShadowPaint = Paint().apply {
-                    shader = LinearGradient(
-                        X_E, 0f, X_E - edgeShadowW, 0f,
-                        Color.argb(80, 0, 0, 0),
-                        Color.TRANSPARENT,
-                        Shader.TileMode.CLAMP
-                    )
-                }
+                curlEdgeShadowPaint.shader = LinearGradient(
+                    X_E, 0f, X_E - edgeShadowW, 0f,
+                    Color.argb(80, 0, 0, 0),
+                    Color.TRANSPARENT,
+                    Shader.TileMode.CLAMP
+                )
                 canvas.save()
                 canvas.clipPath(curlFrontPath)
-                canvas.drawPath(curlShadowPath, edgeShadowPaint)
+                canvas.drawPath(curlShadowPath, curlEdgeShadowPaint)
                 canvas.restore()
 
                 // Flap paper body
@@ -628,26 +651,22 @@ class DryInkCanvasView @JvmOverloads constructor(
 
                 // Crease shadow on the flap
                 val flapCurlShadowW = (pw * 0.14f).coerceIn(30f, 80f)
-                val flapCurlPaint = Paint().apply {
-                    shader = LinearGradient(
-                        X_F, 0f, X_F - flapCurlShadowW, 0f,
-                        intArrayOf(Color.argb(75, 0, 0, 0), Color.argb(20, 0, 0, 0), Color.TRANSPARENT),
-                        floatArrayOf(0f, 0.45f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
-                }
-                canvas.drawPath(curlFlapPath, flapCurlPaint)
+                curlFlapShadowPaint.shader = LinearGradient(
+                    X_F, 0f, X_F - flapCurlShadowW, 0f,
+                    intArrayOf(Color.argb(75, 0, 0, 0), Color.argb(20, 0, 0, 0), Color.TRANSPARENT),
+                    floatArrayOf(0f, 0.45f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawPath(curlFlapPath, curlFlapShadowPaint)
 
                 // Cylindrical highlight along bend
-                val highlightPaint = Paint().apply {
-                    shader = LinearGradient(
-                        X_F - flapCurlShadowW * 0.25f, 0f, X_F - flapCurlShadowW * 0.65f, 0f,
-                        intArrayOf(Color.TRANSPARENT, Color.argb(40, 255, 255, 255), Color.TRANSPARENT),
-                        floatArrayOf(0f, 0.5f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
-                }
-                canvas.drawPath(curlFlapPath, highlightPaint)
+                curlHighlightPaint.shader = LinearGradient(
+                    X_F - flapCurlShadowW * 0.25f, 0f, X_F - flapCurlShadowW * 0.65f, 0f,
+                    intArrayOf(Color.TRANSPARENT, Color.argb(40, 255, 255, 255), Color.TRANSPARENT),
+                    floatArrayOf(0f, 0.5f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawPath(curlFlapPath, curlHighlightPaint)
                 canvas.restore()
             }
         } else if (curlDirection == CurlDirection.BACKWARD) {
@@ -691,17 +710,15 @@ class DryInkCanvasView @JvmOverloads constructor(
 
                 // 3. Drop shadow cast from fold crease to left onto Page N-1
                 val shadowW = (pw * 0.08f).coerceIn(24f, 64f)
-                val foldShadowPaint = Paint().apply {
-                    shader = LinearGradient(
-                        X_F, 0f, X_F - shadowW, 0f,
-                        Color.argb(90, 0, 0, 0),
-                        Color.TRANSPARENT,
-                        Shader.TileMode.CLAMP
-                    )
-                }
+                curlFoldShadowPaint.shader = LinearGradient(
+                    X_F, 0f, X_F - shadowW, 0f,
+                    Color.argb(90, 0, 0, 0),
+                    Color.TRANSPARENT,
+                    Shader.TileMode.CLAMP
+                )
                 canvas.save()
                 canvas.clipPath(curlFrontPath)
-                canvas.drawRect(0f, 0f, pw, ph, foldShadowPaint)
+                canvas.drawRect(0f, 0f, pw, ph, curlFoldShadowPaint)
                 canvas.restore()
 
                 // 4. Curling flap (back of page N-1) from X_F to X_E
@@ -715,17 +732,15 @@ class DryInkCanvasView @JvmOverloads constructor(
 
                     // Drop shadow cast by flap edge to right onto Page N
                     val edgeShadowW = (pw * 0.06f).coerceIn(16f, 48f)
-                    val edgeShadowPaint = Paint().apply {
-                        shader = LinearGradient(
-                            X_E, 0f, X_E + edgeShadowW, 0f,
-                            Color.argb(80, 0, 0, 0),
-                            Color.TRANSPARENT,
-                            Shader.TileMode.CLAMP
-                        )
-                    }
+                    curlEdgeShadowPaint.shader = LinearGradient(
+                        X_E, 0f, X_E + edgeShadowW, 0f,
+                        Color.argb(80, 0, 0, 0),
+                        Color.TRANSPARENT,
+                        Shader.TileMode.CLAMP
+                    )
                     canvas.save()
                     canvas.clipRect(0f, 0f, pw, ph)
-                    canvas.drawRect(0f, 0f, pw, ph, edgeShadowPaint)
+                    canvas.drawRect(0f, 0f, pw, ph, curlEdgeShadowPaint)
                     canvas.restore()
 
                     // Flap paper body
@@ -736,26 +751,22 @@ class DryInkCanvasView @JvmOverloads constructor(
 
                     // Crease shadow on the flap
                     val flapCurlShadowW = (pw * 0.14f).coerceIn(30f, 80f)
-                    val flapCurlPaint = Paint().apply {
-                        shader = LinearGradient(
-                            X_F, 0f, X_F + flapCurlShadowW, 0f,
-                            intArrayOf(Color.argb(75, 0, 0, 0), Color.argb(20, 0, 0, 0), Color.TRANSPARENT),
-                            floatArrayOf(0f, 0.45f, 1f),
-                            Shader.TileMode.CLAMP
-                        )
-                    }
-                    canvas.drawPath(curlFlapPath, flapCurlPaint)
+                    curlFlapShadowPaint.shader = LinearGradient(
+                        X_F, 0f, X_F + flapCurlShadowW, 0f,
+                        intArrayOf(Color.argb(75, 0, 0, 0), Color.argb(20, 0, 0, 0), Color.TRANSPARENT),
+                        floatArrayOf(0f, 0.45f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                    canvas.drawPath(curlFlapPath, curlFlapShadowPaint)
 
                     // Bend specular highlight
-                    val highlightPaint = Paint().apply {
-                        shader = LinearGradient(
-                            X_F + flapCurlShadowW * 0.25f, 0f, X_F + flapCurlShadowW * 0.65f, 0f,
-                            intArrayOf(Color.TRANSPARENT, Color.argb(40, 255, 255, 255), Color.TRANSPARENT),
-                            floatArrayOf(0f, 0.5f, 1f),
-                            Shader.TileMode.CLAMP
-                        )
-                    }
-                    canvas.drawPath(curlFlapPath, highlightPaint)
+                    curlHighlightPaint.shader = LinearGradient(
+                        X_F + flapCurlShadowW * 0.25f, 0f, X_F + flapCurlShadowW * 0.65f, 0f,
+                        intArrayOf(Color.TRANSPARENT, Color.argb(40, 255, 255, 255), Color.TRANSPARENT),
+                        floatArrayOf(0f, 0.5f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                    canvas.drawPath(curlFlapPath, curlHighlightPaint)
                     canvas.restore()
                 }
             }
@@ -805,26 +816,20 @@ class DryInkCanvasView @JvmOverloads constructor(
         val pageStrokes = pageStrokesMap[pageIndex] ?: return
         if (pageStrokes.isEmpty()) return
 
-        // Provide exact page-local -> screen linear transform so AndroidX Ink shader anti-aliasing
-        // operates in physical screen pixels at every zoom level (0.5x to 10x) without feather blur.
-        scratchPageToScreenMatrix.set(transform.worldToScreenMatrix)
-        if (readingMode == ReadingMode.CONTINUOUS_SCROLL) {
-            scratchPageToScreenMatrix.preTranslate(0f, getPageTopOffset(pageIndex))
-        }
-
-        // 1. Highlighters drawn with MULTIPLY blend mode so underlying printed text stays 100% crisp & legible
+        // 1. Highlighters drawn with MULTIPLY (Light/Reading) or SCREEN (Dark) so printed PDF text stays crisp & legible
         var hasHighlighters = false
         highlighterBounds.setEmpty()
         for (i in 0 until pageStrokes.size) {
             val stroke = pageStrokes[i]
             if (isHighlighterStroke(stroke)) {
                 hasHighlighters = true
+                val pad = stroke.brush.size.coerceAtLeast(12f)
                 val box = stroke.shape.computeBoundingBox()
                 if (box != null) {
                     if (highlighterBounds.isEmpty) {
-                        highlighterBounds.set(box.xMin - 12f, box.yMin - 12f, box.xMax + 12f, box.yMax + 12f)
+                        highlighterBounds.set(box.xMin - pad, box.yMin - pad, box.xMax + pad, box.yMax + pad)
                     } else {
-                        highlighterBounds.union(box.xMin - 12f, box.yMin - 12f, box.xMax + 12f, box.yMax + 12f)
+                        highlighterBounds.union(box.xMin - pad, box.yMin - pad, box.xMax + pad, box.yMax + pad)
                     }
                 }
             }
@@ -839,17 +844,41 @@ class DryInkCanvasView @JvmOverloads constructor(
             for (i in 0 until pageStrokes.size) {
                 val stroke = pageStrokes[i]
                 if (isHighlighterStroke(stroke)) {
-                    strokeRenderer.draw(canvas, stroke, scratchPageToScreenMatrix)
+                    val path = ensureVectorPath(stroke)
+                    VectorStrokeRenderer.drawCachedStroke(
+                        canvas = canvas,
+                        path = path,
+                        isDot = vectorStrokeIsDot[stroke] == true,
+                        dotCenter = vectorStrokeDotCenter[stroke],
+                        colorArgb = stroke.brush.colorIntArgb,
+                        strokeSize = stroke.brush.size,
+                        isHighlighter = true,
+                        penPaint = vectorPenPaint,
+                        highlighterPaint = vectorHighlighterPaint,
+                        dotPaint = vectorDotPaint
+                    )
                 }
             }
             canvas.restoreToCount(saveCount)
         }
 
-        // 2. Opaque Pen / Marker strokes on top
+        // 2. Opaque Pen / Marker strokes on top via pure Paint.Style.STROKE quadratic Bézier paths
         for (i in 0 until pageStrokes.size) {
             val stroke = pageStrokes[i]
             if (!isHighlighterStroke(stroke)) {
-                strokeRenderer.draw(canvas, resolveDisplayStroke(stroke), scratchPageToScreenMatrix)
+                val path = ensureVectorPath(stroke)
+                VectorStrokeRenderer.drawCachedStroke(
+                    canvas = canvas,
+                    path = path,
+                    isDot = vectorStrokeIsDot[stroke] == true,
+                    dotCenter = vectorStrokeDotCenter[stroke],
+                    colorArgb = resolveDisplayColor(stroke),
+                    strokeSize = stroke.brush.size,
+                    isHighlighter = false,
+                    penPaint = vectorPenPaint,
+                    highlighterPaint = vectorHighlighterPaint,
+                    dotPaint = vectorDotPaint
+                )
             }
         }
     }

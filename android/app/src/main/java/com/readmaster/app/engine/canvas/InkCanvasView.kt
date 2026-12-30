@@ -287,7 +287,11 @@ class InkCanvasView @JvmOverloads constructor(
         addView(dryInkView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(inProgressStrokesView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
+        // Low-latency front-buffered wet-ink setup: no maskPath, eager GL init, crisp 280ms handoff
+        // so wet-ink meshes stay small and transition smoothly into the <0.1ms cached vector dry layer.
+        inProgressStrokesView.maskPath = null
         inProgressStrokesView.eagerInit()
+        inProgressStrokesView.handoffDebounceTimeMs = 280L
 
         dryInkView.lassoTool = lassoTool
         dryInkView.pageEngine = pageEngine

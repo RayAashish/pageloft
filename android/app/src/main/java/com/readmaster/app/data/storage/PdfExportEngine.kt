@@ -6,8 +6,8 @@ import android.graphics.Bitmap
 import android.graphics.BlendMode
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
@@ -19,11 +19,11 @@ import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
-import androidx.ink.brush.StockBrushes
-import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import androidx.ink.strokes.Stroke
+import androidx.ink.strokes.StrokeInput
 import com.readmaster.app.data.converter.DocumentConverterEngine
 import com.readmaster.app.data.model.DocumentEntity
+import com.readmaster.app.engine.canvas.VectorStrokeRenderer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -54,7 +54,7 @@ object PdfExportEngine {
     }
 
     private fun isHighlighter(stroke: Stroke): Boolean {
-        return stroke.brush.family == StockBrushes.highlighter()
+        return VectorStrokeRenderer.isHighlighterStroke(stroke)
     }
 
     suspend fun exportAnnotatedPdf(
@@ -63,7 +63,6 @@ object PdfExportEngine {
         scope: PdfExportScope,
         currentPageIndex: Int,
         saveToDownloads: Boolean,
-        strokeRenderer: CanvasStrokeRenderer,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }
     ): ExportedPdfResult = withContext(Dispatchers.IO) {
         val sourcePdf = DocumentConverterEngine.ensureLocalPdfCached(context, document)
@@ -88,7 +87,12 @@ object PdfExportEngine {
                 xfermode = PorterDuffXfermode(PorterDuff.Mode.MULTIPLY)
             }
         }
-        val identityMatrix = Matrix()
+        val penPaint = VectorStrokeRenderer.createPenPaint()
+        val highlighterPaint = VectorStrokeRenderer.createHighlighterPaint()
+        val dotPaint = VectorStrokeRenderer.createDotPaint()
+        val scratchPath = Path()
+        val scratchDotCenter = FloatArray(2)
+        val scratchInput = StrokeInput()
         val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
         var exportedCount = 0
@@ -139,14 +143,36 @@ object PdfExportEngine {
                             val saveCount = canvas.saveLayer(0f, 0f, pageW.toFloat(), pageH.toFloat(), highlighterLayerPaint)
                             pageStrokes.forEach { stroke ->
                                 if (isHighlighter(stroke)) {
-                                    strokeRenderer.draw(canvas, stroke, identityMatrix)
+                                    VectorStrokeRenderer.drawStrokeUncached(
+                                        canvas = canvas,
+                                        stroke = stroke,
+                                        colorArgb = stroke.brush.colorIntArgb,
+                                        isHighlighter = true,
+                                        penPaint = penPaint,
+                                        highlighterPaint = highlighterPaint,
+                                        dotPaint = dotPaint,
+                                        scratchPath = scratchPath,
+                                        scratchDotCenter = scratchDotCenter,
+                                        scratchInput = scratchInput
+                                    )
                                 }
                             }
                             canvas.restoreToCount(saveCount)
                         }
                         pageStrokes.forEach { stroke ->
                             if (!isHighlighter(stroke)) {
-                                strokeRenderer.draw(canvas, stroke, identityMatrix)
+                                VectorStrokeRenderer.drawStrokeUncached(
+                                    canvas = canvas,
+                                    stroke = stroke,
+                                    colorArgb = stroke.brush.colorIntArgb,
+                                    isHighlighter = false,
+                                    penPaint = penPaint,
+                                    highlighterPaint = highlighterPaint,
+                                    dotPaint = dotPaint,
+                                    scratchPath = scratchPath,
+                                    scratchDotCenter = scratchDotCenter,
+                                    scratchInput = scratchInput
+                                )
                             }
                         }
                     }
